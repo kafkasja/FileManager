@@ -277,7 +277,7 @@ code {
 .features {
   display: grid;
   gap: 12px;
-  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
 }
 .feat p {
   margin-top: 6px;
