@@ -1,0 +1,20 @@
+{
+  "tag": "v0.1.2",
+  "name": "KFM v0.1.2",
+  "published_at": "2026-11-20T23:17:56Z",
+  "html_url": "https://github.com/kafkasja/FileManager/releases/tag/v0.1.2",
+  "assets": {
+    "android": {
+      "name": "KFM-android-v0.1.2.apk",
+      "size": 129533931,
+      "url": "https://github.com/kafkasja/FileManager/releases/download/v0.1.2/KFM-android-v0.1.2.apk",
+      "sha256": "de49467c44dcb9ee2976fc18a9fe9d8a15b2e29483b53bfca630a32333794c9e"
+    },
+    "windows": {
+      "name": "KFM-windows-x64-v0.1.2.zip",
+      "size": 39216705,
+      "url": "https://github.com/kafkasja/FileManager/releases/download/v0.1.2/KFM-windows-x64-v0.1.2.zip",
+      "sha256": "05c881ce9ae339638e96611651310dc97b620fbc6da824a7d5d6dadbe981426f"
+    }
+  }
+}
