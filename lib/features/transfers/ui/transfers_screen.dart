@@ -170,12 +170,24 @@ class TransfersScreen extends ConsumerWidget {
         appBar: AppBar(
           title: Text(l10n.transfersTitle),
           actions: [
-            TextButton(
-              key: const ValueKey('transfers-clear-finished'),
-              onPressed: anyFinished
-                  ? () => unawaited(_clear(context, ref))
-                  : null,
-              child: Text(l10n.transferClearFinished),
+            ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: MediaQuery.sizeOf(context).width * 0.45,
+              ),
+              child: Tooltip(
+                message: l10n.transferClearFinished,
+                child: TextButton(
+                  key: const ValueKey('transfers-clear-finished'),
+                  onPressed: anyFinished
+                      ? () => unawaited(_clear(context, ref))
+                      : null,
+                  child: Text(
+                    l10n.transferClearFinished,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ),
             ),
           ],
           bottom: TabBar(

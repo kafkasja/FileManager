@@ -22,6 +22,9 @@ class AppLocalizationsTr extends AppLocalizations {
   String get tabBrowse => 'Göz at';
 
   @override
+  String get tabDevices => 'Cihazlar';
+
+  @override
   String get tabTrash => 'Çöp kutusu';
 
   @override
@@ -6824,10 +6827,53 @@ class AppLocalizationsTr extends AppLocalizations {
   String get tutorialStepTrash => 'Atmak için sola kaydır';
 
   @override
+  String get tutorialStepTrashBody =>
+      'Kartı sola kaydırmayı dene. Hiçbir şey hemen kalıcı olarak silinmez — dosyalar güvenle Çöp kutusu\'nda bekler.';
+
+  @override
   String get tutorialStepKeep => 'Saklamak için sağa kaydır';
 
   @override
+  String get tutorialStepKeepBody =>
+      'Bir fotoğrafı saklayıp sıradakine geçmek için sağa kaydırmayı dene.';
+
+  @override
   String get tutorialStepUndo => 'Hata mı yaptın? Geri al\'a dokun';
+
+  @override
+  String get tutorialStepUndoBody =>
+      'Oturum boyunca istediğin kadar geri alabilirsin; son 10 kaydırma henüz diskten silinmez.';
+
+  @override
+  String get tutorialStepSetup => 'Kaydırmaları ve filtreleri özelleştir';
+
+  @override
+  String get tutorialStepSetupBody =>
+      'Yukarı ve aşağı kaydırma (Taşı, Etiketle, Favori) eklemek, klasöre veya tarihe göre filtrelemek ve hazır ayar kaydetmek için fotoğrafın üstündeki çubuğa dokun.';
+
+  @override
+  String get tutorialStepBrowse => 'Göz at ve akıllı arama';
+
+  @override
+  String get tutorialStepBrowseBody =>
+      'Uygulamaya göre fotoğrafları (Kamera, WhatsApp, Ekran görüntüleri) görmek, klasörlere göz atmak veya dosya türü, ad ve içerikle aramak için Göz at\'ı aç.';
+
+  @override
+  String get tutorialStepConnect => 'QR kod ile bağlan';
+
+  @override
+  String get tutorialStepConnectBody =>
+      'Wi-Fi üzerinden QR kod göstermek veya taramak için alttaki Cihazlar sekmesini aç — kablo veya bulut olmadan cihazlar arasında göz at, kaydır ve dosya aktar.';
+
+  @override
+  String get tutorialStepTrashTab => 'Silmeden önce kontrol et';
+
+  @override
+  String get tutorialStepTrashTabBody =>
+      'Attığın her şey sen bitirene veya geri yükleyene kadar Çöp kutusu\'nda kalır. Bu rehberi Ayarlar\'dan istediğin zaman tekrar açabilirsin.';
+
+  @override
+  String get tutorialBack => 'Geri';
 
   @override
   String get tutorialSkip => 'Atla';

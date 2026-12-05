@@ -26,6 +26,10 @@ import '../../helpers/settings_helpers.dart';
 const _trash = 'Swipe left to throw away';
 const _keep = 'Swipe right to keep';
 const _undoStep = 'Made a mistake? Tap Undo';
+const _setupStep = 'Customize swipes & filters';
+const _browseStep = 'Browse & smart search';
+const _connectStep = 'Connect with a QR code';
+const _trashTabStep = 'Review before deleting';
 
 FakeFileSource _files([int n = 3]) {
   final files = FakeFileSource();
@@ -217,19 +221,34 @@ void main() {
     });
   });
 
-  testWidgets('fresh install: 3 steps over the swipe screen, Done ends it for '
-      'good', (tester) async {
+  testWidgets('fresh install: 7 steps over the swipe screen, Back works, Done '
+      'ends it for good', (tester) async {
     final app = await _pump(tester);
     expect(find.byType(SwipeTutorialOverlay), findsOneWidget);
     expect(find.text(_trash), findsOneWidget);
+    expect(find.text('Back'), findsNothing);
 
     await tester.tap(find.text('Next'));
     await tester.pumpAndSettle();
     expect(find.text(_keep), findsOneWidget);
+    expect(find.text('Back'), findsOneWidget);
 
-    await tester.tap(find.text('Next'));
+    await tester.tap(find.text('Back'));
     await tester.pumpAndSettle();
-    expect(find.text(_undoStep), findsOneWidget);
+    expect(find.text(_trash), findsOneWidget);
+
+    for (final expected in [
+      _keep,
+      _undoStep,
+      _setupStep,
+      _browseStep,
+      _connectStep,
+      _trashTabStep,
+    ]) {
+      await tester.tap(find.text('Next'));
+      await tester.pumpAndSettle();
+      expect(find.text(expected), findsOneWidget);
+    }
     expect(find.text('Skip'), findsNothing);
 
     await tester.tap(find.text('Done'));
@@ -320,8 +339,10 @@ void main() {
     await tester.tap(find.text('Next'));
     await tester.pump();
     expect(find.text('→ Kept'), findsOneWidget);
-    await tester.tap(find.text('Next'));
-    await tester.pump();
+    for (var i = 0; i < 5; i++) {
+      await tester.tap(find.text('Next'));
+      await tester.pump();
+    }
     await tester.tap(find.text('Done'));
     await tester.pumpAndSettle();
     expect(await _doneSetting(app), isTrue);

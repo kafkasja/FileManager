@@ -22,6 +22,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get tabBrowse => 'Browse';
 
   @override
+  String get tabDevices => 'Devices';
+
+  @override
   String get tabTrash => 'Trash';
 
   @override
@@ -6802,10 +6805,53 @@ class AppLocalizationsEn extends AppLocalizations {
   String get tutorialStepTrash => 'Swipe left to throw away';
 
   @override
+  String get tutorialStepTrashBody =>
+      'Try swiping the card left. Nothing is deleted permanently right away — files wait safely in Trash.';
+
+  @override
   String get tutorialStepKeep => 'Swipe right to keep';
 
   @override
+  String get tutorialStepKeepBody =>
+      'Try swiping right to keep a photo and move on to the next one.';
+
+  @override
   String get tutorialStepUndo => 'Made a mistake? Tap Undo';
+
+  @override
+  String get tutorialStepUndoBody =>
+      'Undo works as many times as you need during your session, and your last 10 swipes are never removed from disk yet.';
+
+  @override
+  String get tutorialStepSetup => 'Customize swipes & filters';
+
+  @override
+  String get tutorialStepSetupBody =>
+      'Tap the bar above the photo to add up and down swipes (Move, Tag, Favorite), filter by folder or date, and save presets.';
+
+  @override
+  String get tutorialStepBrowse => 'Browse & smart search';
+
+  @override
+  String get tutorialStepBrowseBody =>
+      'Open Browse to see photos grouped by app (Camera, WhatsApp, Screenshots), explore folders, or search by file type, name and content.';
+
+  @override
+  String get tutorialStepConnect => 'Connect with a QR code';
+
+  @override
+  String get tutorialStepConnectBody =>
+      'Open the Devices tab at the bottom to show or scan a QR code over Wi-Fi — browse, swipe and transfer files between devices with no cables or cloud.';
+
+  @override
+  String get tutorialStepTrashTab => 'Review before deleting';
+
+  @override
+  String get tutorialStepTrashTabBody =>
+      'Everything you swipe away stays in Trash until you finish or restore it. You can replay this guide anytime in Settings.';
+
+  @override
+  String get tutorialBack => 'Back';
 
   @override
   String get tutorialSkip => 'Skip';

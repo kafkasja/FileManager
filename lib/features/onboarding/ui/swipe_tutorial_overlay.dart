@@ -15,9 +15,11 @@ final swipeTutorialPendingProvider = Provider<bool>(
       !(ref.watch(onboardingControllerProvider).value?.tutorialDone ?? false),
 );
 
-/// The 3-step first-time tutorial (TASK-L3), a layer over the real swipe
-/// screen. Its own dummy card does the demo swipes; a barrier keeps every
-/// touch away from the real deck, buttons and Undo, so nothing is recorded.
+/// The 7-step first-time tutorial (TASK-L3), a layer over the real swipe
+/// screen. Steps 1–2 use an interactive dummy card; step 3 spotlights the real
+/// Undo button; steps 4–7 introduce custom swipes/filters, Browse & search,
+/// QR device connect, and safe Trash. A barrier keeps every touch away from
+/// the real deck, buttons and Undo, so nothing is recorded.
 class SwipeTutorialOverlay extends ConsumerStatefulWidget {
   const new({required this.undoKey, super.key});
 
@@ -29,7 +31,7 @@ class SwipeTutorialOverlay extends ConsumerStatefulWidget {
       _SwipeTutorialOverlayState();
 }
 
-enum _Step { trash, keep, undo }
+enum _Step { trash, keep, undo, setup, browse, connect, trashTab }
 
 class _SwipeTutorialOverlayState extends ConsumerState<SwipeTutorialOverlay>
     with TickerProviderStateMixin {
@@ -52,10 +54,14 @@ class _SwipeTutorialOverlayState extends ConsumerState<SwipeTutorialOverlay>
 
   bool get _reduceMotion => MediaQuery.disableAnimationsOf(context);
 
+  bool get _hasDemoCard => _step == _Step.trash || _step == _Step.keep;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (_demo.status == AnimationStatus.dismissed && !_demo.isAnimating) {
+    if (_hasDemoCard &&
+        _demo.status == AnimationStatus.dismissed &&
+        !_demo.isAnimating) {
       _playDemo();
     }
   }
@@ -68,7 +74,7 @@ class _SwipeTutorialOverlayState extends ConsumerState<SwipeTutorialOverlay>
   }
 
   void _playDemo() {
-    if (_step == _Step.undo) return;
+    if (!_hasDemoCard) return;
     if (_reduceMotion) {
       // The end position, no movement.
       _demo.value = 0.5;
@@ -77,19 +83,26 @@ class _SwipeTutorialOverlayState extends ConsumerState<SwipeTutorialOverlay>
     }
   }
 
-  void _next() {
-    switch (_step) {
-      case _Step.trash:
-        setState(() => _step = _Step.keep);
-      case _Step.keep:
-        setState(() => _step = _Step.undo);
-      case _Step.undo:
-        _finish();
-        return;
-    }
+  void _goTo(_Step next) {
+    setState(() => _step = next);
     _drag.value = 0;
     _demo.value = 0;
     _playDemo();
+  }
+
+  void _next() {
+    final i = _step.index;
+    if (i >= _Step.values.length - 1) {
+      _finish();
+      return;
+    }
+    _goTo(_Step.values[i + 1]);
+  }
+
+  void _back() {
+    final i = _step.index;
+    if (i <= 0) return;
+    _goTo(_Step.values[i - 1]);
   }
 
   void _finish() =>
@@ -163,12 +176,33 @@ class _SwipeTutorialOverlayState extends ConsumerState<SwipeTutorialOverlay>
       // Recomputed after every layout (rotation, big text).
       WidgetsBinding.instance.addPostFrameCallback((_) => _measureRing());
     }
-    final text = switch (_step) {
-      _Step.trash => l10n.tutorialStepTrash,
-      _Step.keep => l10n.tutorialStepKeep,
-      _Step.undo => l10n.tutorialStepUndo,
+    final (title, body, icon) = switch (_step) {
+      _Step.trash => (l10n.tutorialStepTrash, l10n.tutorialStepTrashBody, null),
+      _Step.keep => (l10n.tutorialStepKeep, l10n.tutorialStepKeepBody, null),
+      _Step.undo => (l10n.tutorialStepUndo, l10n.tutorialStepUndoBody, null),
+      _Step.setup => (
+        l10n.tutorialStepSetup,
+        l10n.tutorialStepSetupBody,
+        Icons.tune_outlined,
+      ),
+      _Step.browse => (
+        l10n.tutorialStepBrowse,
+        l10n.tutorialStepBrowseBody,
+        Icons.search,
+      ),
+      _Step.connect => (
+        l10n.tutorialStepConnect,
+        l10n.tutorialStepConnectBody,
+        Icons.qr_code_2,
+      ),
+      _Step.trashTab => (
+        l10n.tutorialStepTrashTab,
+        l10n.tutorialStepTrashTabBody,
+        Icons.delete_outline,
+      ),
     };
-    final last = _step == _Step.undo;
+    final first = _step == _Step.values.first;
+    final last = _step == _Step.values.last;
     return BlockSemantics(
       child: Stack(
         fit: StackFit.expand,
@@ -178,9 +212,9 @@ class _SwipeTutorialOverlayState extends ConsumerState<SwipeTutorialOverlay>
           IgnorePointer(
             child: CustomPaint(
               painter: _ScrimPainter(
-                scrim: scheme.scrim.withValues(alpha: 0.6),
+                scrim: scheme.scrim.withValues(alpha: 0.72),
                 ring: scheme.primary,
-                hole: last ? _ring : null,
+                hole: _step == _Step.undo ? _ring : null,
               ),
             ),
           ),
@@ -188,43 +222,71 @@ class _SwipeTutorialOverlayState extends ConsumerState<SwipeTutorialOverlay>
             child: Padding(
               padding: EdgeInsetsDirectional.fromSTEB(
                 spacing * 3,
-                spacing * 3,
+                spacing * 2,
                 spacing * 3,
                 // Keeps the controls above the Undo row in step 3.
-                spacing * 3 + 64,
+                spacing * 3 + (_step == _Step.undo ? 64 : 16),
               ),
               child: Column(
                 children: [
+                  _StepDots(
+                    count: _Step.values.length,
+                    current: _step.index,
+                  ),
+                  SizedBox(height: spacing * 2),
                   Expanded(
-                    child: last
-                        ? const SizedBox.shrink()
-                        : Center(child: _demoCard(context)),
+                    child: _hasDemoCard
+                        ? Center(child: _demoCard(context))
+                        : icon != null
+                        ? Center(child: _FeatureBadge(icon: icon))
+                        : const SizedBox.shrink(),
                   ),
                   SizedBox(height: spacing * 2),
                   Flexible(
                     child: SingleChildScrollView(
-                      child: Semantics(
-                        liveRegion: true,
-                        child: Text(
-                          text,
-                          key: const ValueKey('tutorialText'),
-                          textAlign: TextAlign.center,
-                          style: Theme.of(context).textTheme.headlineSmall
-                              ?.copyWith(color: Colors.white),
-                        ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Semantics(
+                            liveRegion: true,
+                            child: Text(
+                              title,
+                              key: const ValueKey('tutorialText'),
+                              textAlign: TextAlign.center,
+                              style: Theme.of(context).textTheme.headlineSmall
+                                  ?.copyWith(color: Colors.white),
+                            ),
+                          ),
+                          SizedBox(height: spacing),
+                          Text(
+                            body,
+                            key: const ValueKey('tutorialBody'),
+                            textAlign: TextAlign.center,
+                            style: Theme.of(context).textTheme.bodyLarge
+                                ?.copyWith(color: Colors.white70),
+                          ),
+                        ],
                       ),
                     ),
                   ),
                   SizedBox(height: spacing * 2),
                   OverflowBar(
                     alignment: MainAxisAlignment.center,
-                    spacing: spacing * 2,
+                    spacing: spacing * 1.5,
                     overflowAlignment: OverflowBarAlignment.center,
                     children: [
-                      if (!last)
+                      if (!first)
                         TextButton(
                           style: TextButton.styleFrom(
                             foregroundColor: Colors.white,
+                          ),
+                          onPressed: _back,
+                          child: Text(l10n.tutorialBack),
+                        ),
+                      if (!last)
+                        TextButton(
+                          style: TextButton.styleFrom(
+                            foregroundColor: Colors.white70,
                           ),
                           onPressed: _finish,
                           child: Text(l10n.tutorialSkip),
@@ -316,6 +378,55 @@ class _SwipeTutorialOverlayState extends ConsumerState<SwipeTutorialOverlay>
           ),
         );
       },
+    );
+  }
+}
+
+class _StepDots extends StatelessWidget {
+  const new({required this.count, required this.current});
+
+  final int count;
+  final int current;
+
+  @override
+  Widget build(BuildContext context) {
+    final primary = Theme.of(context).colorScheme.primary;
+    return ExcludeSemantics(
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          for (var i = 0; i < count; i++)
+            Container(
+              margin: const EdgeInsets.symmetric(horizontal: 4),
+              width: i == current ? 20 : 8,
+              height: 8,
+              decoration: BoxDecoration(
+                color: i == current ? primary : Colors.white38,
+                borderRadius: BorderRadius.circular(999),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _FeatureBadge extends StatelessWidget {
+  const new({required this.icon});
+
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      width: 112,
+      height: 112,
+      decoration: BoxDecoration(
+        color: scheme.primaryContainer,
+        shape: BoxShape.circle,
+      ),
+      child: Icon(icon, size: 56, color: scheme.onPrimaryContainer),
     );
   }
 }

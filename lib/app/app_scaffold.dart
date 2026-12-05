@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -29,12 +31,17 @@ class AppScaffold extends ConsumerWidget {
   /// Above this width (dp) a NavigationRail replaces the bottom bar (PL1).
   static const wideBreakpoint = 840.0;
 
-  void _select(WidgetRef ref, int index) {
-    final again = index == shell.currentIndex;
-    shell.goBranch(index, initialLocation: again);
+  void _select(
+    WidgetRef ref,
+    List<(AppTab, IconData, IconData, String)> tabs,
+    int visualIndex,
+  ) {
+    final tab = tabs[visualIndex].$1;
+    final again = tab.index == shell.currentIndex;
+    shell.goBranch(tab.index, initialLocation: again);
     // E4: tapping the active tab again also scrolls its list to the top.
     if (again) {
-      ref.read(scrollToTopProvider.notifier).request(AppTab.values[index]);
+      ref.read(scrollToTopProvider.notifier).request(tab);
     }
   }
 
@@ -44,6 +51,12 @@ class AppScaffold extends ConsumerWidget {
     final tabs = [
       (AppTab.swipe, Icons.swipe_outlined, Icons.swipe, l10n.tabSwipe),
       (AppTab.browse, Icons.folder_outlined, Icons.folder, l10n.tabBrowse),
+      (
+        AppTab.devices,
+        Icons.devices_outlined,
+        Icons.devices,
+        l10n.tabDevices,
+      ),
       (AppTab.trash, Icons.delete_outline, Icons.delete, l10n.tabTrash),
       (
         AppTab.settings,
@@ -52,6 +65,10 @@ class AppScaffold extends ConsumerWidget {
         l10n.tabSettings,
       ),
     ];
+    final selectedIndex = math.max(
+      0,
+      tabs.indexWhere((t) => t.$1.index == shell.currentIndex),
+    );
     final onMediaTab =
         shell.currentIndex == AppTab.swipe.index ||
         shell.currentIndex == AppTab.browse.index;
@@ -100,8 +117,8 @@ class AppScaffold extends ConsumerWidget {
         body: Row(
           children: [
             NavigationRail(
-              selectedIndex: shell.currentIndex,
-              onDestinationSelected: (i) => _select(ref, i),
+              selectedIndex: selectedIndex,
+              onDestinationSelected: (i) => _select(ref, tabs, i),
               labelType: NavigationRailLabelType.all,
               destinations: [
                 for (final (_, icon, selected, label) in tabs)
@@ -138,8 +155,8 @@ class AppScaffold extends ConsumerWidget {
           // X8: transfers and copies on every tab, above the tabs.
           const JobsIndicator(),
           NavigationBar(
-            selectedIndex: shell.currentIndex,
-            onDestinationSelected: (i) => _select(ref, i),
+            selectedIndex: selectedIndex,
+            onDestinationSelected: (i) => _select(ref, tabs, i),
             destinations: [
               for (final (_, icon, selected, label) in tabs)
                 NavigationDestination(

@@ -4,6 +4,7 @@ import 'package:kfm/features/browse/domain/browse_source_chip.dart';
 import 'package:kfm/features/browse/ui/browse_controller.dart';
 import 'package:kfm/features/browse/ui/browse_screen.dart';
 import 'package:kfm/features/browse/ui/widgets/file_results_view.dart';
+import 'package:kfm/features/connect/ui/connect_screen.dart';
 import 'package:kfm/features/settings/ui/settings_screen.dart';
 import 'package:kfm/features/swipe/ui/swipe_screen.dart';
 import 'package:kfm/features/trash/ui/trash_screen.dart';
@@ -25,6 +26,7 @@ void main() {
 
   for (final (tab, type) in [
     ('Browse', BrowseScreen),
+    ('Devices', ConnectScreen),
     ('Trash', TrashScreen),
     ('Settings', SettingsScreen),
   ]) {

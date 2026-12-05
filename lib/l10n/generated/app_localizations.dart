@@ -124,6 +124,12 @@ abstract class AppLocalizations {
   /// **'Browse'**
   String get tabBrowse;
 
+  /// Bottom tab: connect and share files with nearby devices over Wi-Fi.
+  ///
+  /// In en, this message translates to:
+  /// **'Devices'**
+  String get tabDevices;
+
   /// No description provided for @tabTrash.
   ///
   /// In en, this message translates to:
@@ -9549,17 +9555,89 @@ abstract class AppLocalizations {
   /// **'Swipe left to throw away'**
   String get tutorialStepTrash;
 
+  /// Tutorial step 1 explanation.
+  ///
+  /// In en, this message translates to:
+  /// **'Try swiping the card left. Nothing is deleted permanently right away — files wait safely in Trash.'**
+  String get tutorialStepTrashBody;
+
   /// L3 tutorial step 2 (the dummy card slides right).
   ///
   /// In en, this message translates to:
   /// **'Swipe right to keep'**
   String get tutorialStepKeep;
 
+  /// Tutorial step 2 explanation.
+  ///
+  /// In en, this message translates to:
+  /// **'Try swiping right to keep a photo and move on to the next one.'**
+  String get tutorialStepKeepBody;
+
   /// L3 tutorial step 3; a ring highlights the Undo button.
   ///
   /// In en, this message translates to:
   /// **'Made a mistake? Tap Undo'**
   String get tutorialStepUndo;
+
+  /// Tutorial step 3 explanation.
+  ///
+  /// In en, this message translates to:
+  /// **'Undo works as many times as you need during your session, and your last 10 swipes are never removed from disk yet.'**
+  String get tutorialStepUndoBody;
+
+  /// Tutorial step 4 title.
+  ///
+  /// In en, this message translates to:
+  /// **'Customize swipes & filters'**
+  String get tutorialStepSetup;
+
+  /// Tutorial step 4 explanation.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap the bar above the photo to add up and down swipes (Move, Tag, Favorite), filter by folder or date, and save presets.'**
+  String get tutorialStepSetupBody;
+
+  /// Tutorial step 5 title.
+  ///
+  /// In en, this message translates to:
+  /// **'Browse & smart search'**
+  String get tutorialStepBrowse;
+
+  /// Tutorial step 5 explanation.
+  ///
+  /// In en, this message translates to:
+  /// **'Open Browse to see photos grouped by app (Camera, WhatsApp, Screenshots), explore folders, or search by file type, name and content.'**
+  String get tutorialStepBrowseBody;
+
+  /// Tutorial step 6 title.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect with a QR code'**
+  String get tutorialStepConnect;
+
+  /// Tutorial step 6 explanation.
+  ///
+  /// In en, this message translates to:
+  /// **'Open the Devices tab at the bottom to show or scan a QR code over Wi-Fi — browse, swipe and transfer files between devices with no cables or cloud.'**
+  String get tutorialStepConnectBody;
+
+  /// Tutorial step 7 title.
+  ///
+  /// In en, this message translates to:
+  /// **'Review before deleting'**
+  String get tutorialStepTrashTab;
+
+  /// Tutorial step 7 explanation.
+  ///
+  /// In en, this message translates to:
+  /// **'Everything you swipe away stays in Trash until you finish or restore it. You can replay this guide anytime in Settings.'**
+  String get tutorialStepTrashTabBody;
+
+  /// Previous tutorial step.
+  ///
+  /// In en, this message translates to:
+  /// **'Back'**
+  String get tutorialBack;
 
   /// L3: ends the tutorial at any step.
   ///

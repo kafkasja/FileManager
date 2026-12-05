@@ -198,33 +198,84 @@ class _Choose extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
     final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     final spacing = context.tokens.spacing;
     final controller = ref.read(connectControllerProvider.notifier);
     final canScan = ref.watch(cameraAccessProvider).canScan;
     return ListView(
       children: [
         Text(l10n.connectChooseHint, style: theme.textTheme.bodyLarge),
-        SizedBox(height: spacing * 3),
-        // E1: one link both ways, whoever shows the code.
+        SizedBox(height: spacing * 2),
+        // Primary QR actions: prominent so showing or scanning a QR code is
+        // unmistakable as soon as the Devices tab opens.
         Card(
+          color: scheme.primaryContainer,
           child: ListTile(
             key: const ValueKey('connect-show-code'),
-            leading: const Icon(Icons.qr_code_2),
-            title: Text(l10n.linkShowCode),
-            subtitle: Text(l10n.linkShowCodeHint),
+            contentPadding: EdgeInsetsDirectional.symmetric(
+              horizontal: spacing * 2,
+              vertical: spacing,
+            ),
+            leading: Icon(
+              Icons.qr_code_2,
+              size: 32,
+              color: scheme.onPrimaryContainer,
+            ),
+            title: Text(
+              l10n.linkShowCode,
+              style: theme.textTheme.titleMedium?.copyWith(
+                color: scheme.onPrimaryContainer,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            subtitle: Text(
+              l10n.linkShowCodeHint,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: scheme.onPrimaryContainer.withValues(alpha: 0.85),
+              ),
+            ),
+            trailing: Icon(
+              Icons.chevron_right,
+              color: scheme.onPrimaryContainer,
+            ),
             onTap: () => unawaited(context.push(AppRoutes.connectShare)),
           ),
         ),
         if (canScan)
           Card(
+            color: scheme.secondaryContainer,
             child: ListTile(
               key: const ValueKey('connect-scan'),
-              leading: const Icon(Icons.qr_code_scanner),
-              title: Text(l10n.connectScanQr),
-              subtitle: Text(l10n.connectScanQrHint),
+              contentPadding: EdgeInsetsDirectional.symmetric(
+                horizontal: spacing * 2,
+                vertical: spacing,
+              ),
+              leading: Icon(
+                Icons.qr_code_scanner,
+                size: 32,
+                color: scheme.onSecondaryContainer,
+              ),
+              title: Text(
+                l10n.connectScanQr,
+                style: theme.textTheme.titleMedium?.copyWith(
+                  color: scheme.onSecondaryContainer,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              subtitle: Text(
+                l10n.connectScanQrHint,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: scheme.onSecondaryContainer.withValues(alpha: 0.85),
+                ),
+              ),
+              trailing: Icon(
+                Icons.chevron_right,
+                color: scheme.onSecondaryContainer,
+              ),
               onTap: () => controller.scan().ignore(),
             ),
           ),
+        SizedBox(height: spacing),
         Card(
           child: ListTile(
             key: const ValueKey('connect-type'),

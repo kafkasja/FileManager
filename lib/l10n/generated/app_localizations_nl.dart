@@ -22,6 +22,9 @@ class AppLocalizationsNl extends AppLocalizations {
   String get tabBrowse => 'Bladeren';
 
   @override
+  String get tabDevices => 'Apparaten';
+
+  @override
   String get tabTrash => 'Prullenbak';
 
   @override
@@ -6865,10 +6868,53 @@ class AppLocalizationsNl extends AppLocalizations {
   String get tutorialStepTrash => 'Swipe naar links om weg te gooien';
 
   @override
+  String get tutorialStepTrashBody =>
+      'Probeer de kaart naar links te swipen. Niets wordt direct definitief gewist — bestanden wachten veilig in de Prullenbak.';
+
+  @override
   String get tutorialStepKeep => 'Swipe naar rechts om te bewaren';
 
   @override
+  String get tutorialStepKeepBody =>
+      'Probeer naar rechts te swipen om een foto te bewaren en door te gaan naar de volgende.';
+
+  @override
   String get tutorialStepUndo => 'Vergist? Tik op Ongedaan maken';
+
+  @override
+  String get tutorialStepUndoBody =>
+      'Je kunt tijdens je sessie zo vaak als je wilt ongedaan maken, en je laatste 10 swipes worden nog niet van schijf verwijderd.';
+
+  @override
+  String get tutorialStepSetup => 'Pas swipes en filters aan';
+
+  @override
+  String get tutorialStepSetupBody =>
+      'Tik op de balk boven de foto om omhoog en omlaag swipen toe te voegen (Verplaatsen, Tag, Favoriet), te filteren op map of datum en voorinstellingen op te slaan.';
+
+  @override
+  String get tutorialStepBrowse => 'Bladeren en slim zoeken';
+
+  @override
+  String get tutorialStepBrowseBody =>
+      'Open Bladeren om foto\'s per app te zien (Camera, WhatsApp, Schermafbeeldingen), mappen te verkennen of te zoeken op bestandstype, naam en inhoud.';
+
+  @override
+  String get tutorialStepConnect => 'Verbind met een QR-code';
+
+  @override
+  String get tutorialStepConnectBody =>
+      'Open het tabblad Apparaten onderaan om een QR-code te tonen of te scannen via wifi — blader, swipe en deel bestanden tussen apparaten zonder kabels of cloud.';
+
+  @override
+  String get tutorialStepTrashTab => 'Controleer voor het verwijderen';
+
+  @override
+  String get tutorialStepTrashTabBody =>
+      'Alles wat je wegswipet blijft in de Prullenbak tot je klaar bent of het herstelt. Je kunt deze uitleg altijd opnieuw openen in Instellingen.';
+
+  @override
+  String get tutorialBack => 'Terug';
 
   @override
   String get tutorialSkip => 'Overslaan';

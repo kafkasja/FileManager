@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kfm/app/app_scaffold.dart';
 import 'package:kfm/features/browse/ui/browse_screen.dart';
+import 'package:kfm/features/connect/ui/connect_screen.dart';
 import 'package:kfm/features/settings/ui/settings_screen.dart';
 import 'package:kfm/features/swipe/ui/swipe_screen.dart';
 
@@ -15,7 +16,7 @@ void main() {
     expect(find.byType(AppScaffold), findsOneWidget);
     expect(find.byType(SwipeScreen), findsOneWidget);
     expect(find.text('No photos or videos found.'), findsOneWidget);
-    for (final label in ['Swipe', 'Browse', 'Trash', 'Settings']) {
+    for (final label in ['Swipe', 'Browse', 'Devices', 'Trash', 'Settings']) {
       expect(
         find.descendant(
           of: find.byType(NavigationBar),
@@ -26,11 +27,15 @@ void main() {
     }
   });
 
-  testWidgets('all four tabs are reachable', (tester) async {
+  testWidgets('all five tabs are reachable', (tester) async {
     await pumpApp(tester);
     await tester.tap(find.text('Browse'));
     await tester.pumpAndSettle();
     expect(find.byType(BrowseScreen), findsOneWidget);
+    await tester.tap(find.text('Devices'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ConnectScreen), findsOneWidget);
+    expect(find.byKey(const ValueKey('connect-show-code')), findsOneWidget);
     await tester.tap(find.text('Trash'));
     await tester.pumpAndSettle();
     expect(find.text('Nothing here'), findsNWidgets(2));

@@ -372,64 +372,73 @@ class _FilterSheetState extends ConsumerState<_FilterSheet> {
             ),
           ),
           const Divider(height: 1),
-          ConstrainedBox(
-            constraints: BoxConstraints(
-              maxHeight: math.max(0, constraints.maxHeight - 1),
-            ),
-            child: SingleChildScrollView(
-              child: SafeArea(
-                top: false,
-                child: Padding(
-                  padding: EdgeInsetsDirectional.all(spacing * 2),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          problem != null
-                              ? _problemText(l10n, problem)
-                              : _count == null
-                              ? ''
-                              : l10n.filterMatches(_count!),
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: problem != null
-                                ? Theme.of(context).colorScheme.error
-                                : null,
-                          ),
-                        ),
-                      ),
-                      // The buttons stack when they don't fit (big text).
-                      Flexible(
-                        child: OverflowBar(
-                          alignment: MainAxisAlignment.end,
-                          overflowAlignment: OverflowBarAlignment.end,
-                          spacing: spacing,
-                          children: [
-                            TextButton(
-                              onPressed: f.isEmpty
-                                  ? null
-                                  : () => _set(FileFilter.none),
-                              child: Text(l10n.reset),
-                            ),
-                            FilledButton(
-                              onPressed: problem == null ? _apply : null,
-                              child: Text(l10n.filterApply),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+          if (constraints.maxHeight < 220)
+            ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: math.max(0, constraints.maxHeight - 1),
               ),
-            ),
-          ),
+              child: SingleChildScrollView(
+                child: _buildFooter(context, l10n, spacing, f, problem),
+              ),
+            )
+          else
+            _buildFooter(context, l10n, spacing, f, problem),
         ],
         ),
       ),
     );
   }
+
+  Widget _buildFooter(
+    BuildContext context,
+    AppLocalizations l10n,
+    double spacing,
+    FileFilter f,
+    FilterProblem? problem,
+  ) => SafeArea(
+    top: false,
+    child: Padding(
+      padding: EdgeInsetsDirectional.all(spacing * 2),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              problem != null
+                  ? _problemText(l10n, problem)
+                  : _count == null
+                  ? ''
+                  : l10n.filterMatches(_count!),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: problem != null
+                    ? Theme.of(context).colorScheme.error
+                    : null,
+              ),
+            ),
+          ),
+          // The buttons stack when they don't fit (big text).
+          Flexible(
+            child: OverflowBar(
+              alignment: MainAxisAlignment.end,
+              overflowAlignment: OverflowBarAlignment.end,
+              spacing: spacing,
+              children: [
+                TextButton(
+                  onPressed: f.isEmpty ? null : () => _set(FileFilter.none),
+                  child: Text(l10n.reset),
+                ),
+                FilledButton(
+                  onPressed: problem == null ? _apply : null,
+                  child: Text(l10n.filterApply),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
 
   Widget _choice(String label, bool selected, VoidCallback onTap) => ChoiceChip(
     label: Text(label),

@@ -46,7 +46,7 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 part 'router.g.dart';
 
-enum AppTab { swipe, browse, trash, settings }
+enum AppTab { swipe, browse, trash, settings, devices }
 
 /// U2: the place browser at [root] (a volume path or `mtp:<device>`).
 String placeBrowserLocation({required String root, required String title}) =>
@@ -465,8 +465,19 @@ GoRouter router(Ref ref) {
               ),
             ],
           ),
-          // PL3: Devices (Connect) inside the desktop shell.
-          if (desktop) desktopDevicesBranch(),
+          // Devices (Connect / QR share) as a first-class 5th branch on both
+          // desktop and mobile so QR sharing is always one tap away.
+          if (desktop)
+            desktopDevicesBranch()
+          else
+            StatefulShellBranch(
+              routes: [
+                GoRoute(
+                  path: AppRoutes.devices,
+                  builder: (context, state) => const ConnectScreen(),
+                ),
+              ],
+            ),
         ],
       ),
     ],
