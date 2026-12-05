@@ -31,14 +31,18 @@ bool _canSeeAllFiles(Ref ref) =>
 /// roots (Windows, PL1). Empty elsewhere and in tests.
 @Riverpod(keepAlive: true)
 Raw<Stream<MediaChange>> mediaChanges(Ref ref) {
-  if (Platform.isAndroid) return photoManagerChanges();
-  if (isWindowsHost) {
-    return windowsDirectoryChanges(
+  final Stream<MediaChange> raw;
+  if (Platform.isAndroid) {
+    raw = photoManagerChanges();
+  } else if (isWindowsHost) {
+    raw = windowsDirectoryChanges(
       ref.watch(windowsIndexRootsProvider).watch(),
       pauses: ref.watch(watchPausesProvider),
     );
+  } else {
+    return const Stream.empty();
   }
-  return const Stream.empty();
+  return raw.isBroadcast ? raw : raw.asBroadcastStream();
 }
 
 /// N7: Files-table changes (non-media files) from the native observer.

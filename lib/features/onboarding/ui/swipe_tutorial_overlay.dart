@@ -212,7 +212,7 @@ class _SwipeTutorialOverlayState extends ConsumerState<SwipeTutorialOverlay>
           IgnorePointer(
             child: CustomPaint(
               painter: _ScrimPainter(
-                scrim: scheme.scrim.withValues(alpha: 0.72),
+                scrim: scheme.scrim.withValues(alpha: 0.86),
                 ring: scheme.primary,
                 hole: _step == _Step.undo ? _ring : null,
               ),

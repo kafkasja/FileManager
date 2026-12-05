@@ -900,7 +900,7 @@
   "connectShareThisDeviceHint": "Aynı Wi-Fi ağındaki bir telefon veya bilgisayar bu cihaza bağlanabilsin",
   "connectToDevice": "Bir cihaza bağlan",
   "connectToDeviceHint": "QR kodu tara veya kod yaz",
-  "connectChooseHint": "Diğer cihazda Ayarlar → Cihaz bağla → Bu cihazı paylaş'ı aç.",
+  "connectChooseHint": "Diğer cihazda Cihazlar → Kodumu göster'i aç.",
   "connectScanQr": "QR kodu tara",
   "connectScanQrHint": "Kamerayı diğer cihazdaki koda doğrult",
   "connectTypeCode": "Kod yaz",

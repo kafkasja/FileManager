@@ -3899,7 +3899,7 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get connectChooseHint =>
-      'Diğer cihazda Ayarlar → Cihaz bağla → Bu cihazı paylaş\'ı aç.';
+      'Diğer cihazda Cihazlar → Kodumu göster\'i aç.';
 
   @override
   String get connectScanQr => 'QR kodu tara';

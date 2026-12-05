@@ -32,7 +32,7 @@ Stream<MediaChange> photoManagerChanges() {
     );
   }
 
-  controller = StreamController<MediaChange>(
+  controller = StreamController<MediaChange>.broadcast(
     onListen: () {
       PhotoManager.addChangeCallback(onChange);
       unawaited(PhotoManager.startChangeNotify());

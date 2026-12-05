@@ -3914,7 +3914,7 @@ class AppLocalizationsNl extends AppLocalizations {
 
   @override
   String get connectChooseHint =>
-      'Open op het andere apparaat Instellingen → Apparaat verbinden → Dit apparaat delen.';
+      'Open op het andere apparaat Apparaten → Mijn code tonen.';
 
   @override
   String get connectScanQr => 'QR-code scannen';

@@ -109,16 +109,20 @@ class ShareChangeTracker {
         ),
       );
     if (_fsChanges case final fs?) {
-      _subs.add(
-        fs().listen(
-          (_) {
-            _fsVersion++;
-            _indexVersion++;
-          },
-          onError: (Object e) =>
-              developer.log('fs observer failed: $e', name: 'kfm.connect'),
-        ),
-      );
+      try {
+        _subs.add(
+          fs().listen(
+            (_) {
+              _fsVersion++;
+              _indexVersion++;
+            },
+            onError: (Object e) =>
+                developer.log('fs observer failed: $e', name: 'kfm.connect'),
+          ),
+        );
+      } on Object catch (e) {
+        developer.log('fs observer failed to attach: $e', name: 'kfm.connect');
+      }
     }
   }
 

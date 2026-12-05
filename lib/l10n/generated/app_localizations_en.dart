@@ -3883,7 +3883,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get connectChooseHint =>
-      'On the other device, open Settings → Connect a device → Share this device.';
+      'On the other device, open Devices → Show my code.';
 
   @override
   String get connectScanQr => 'Scan QR code';

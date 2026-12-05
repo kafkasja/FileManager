@@ -169,6 +169,29 @@ void main() {
   );
 
   test(
+    'a single-subscription fsChanges stream already listened to never breaks '
+    'start()',
+    () async {
+      final singleSub = StreamController<Object?>();
+      final existing = singleSub.stream.listen((_) {});
+      final t = ShareChangeTracker(
+        dao: () => dao,
+        scopes: scopes,
+        canSeeAllFiles: () => true,
+        indexChanges: () => indexTicks.stream,
+        filesChanges: () => filesEvents.stream,
+        fsChanges: () => singleSub.stream,
+        onFileChange: (c, roots) => forwarded.add((c, roots)),
+      );
+      expect(t.start, returnsNormally);
+      expect(t.isRunning, isTrue);
+      await t.stop();
+      await existing.cancel();
+      await singleSub.close();
+    },
+  );
+
+  test(
     'stopped: a failing digest gives a null token, never an error',
     () async {
       scopes.set('fp', ShareScope([_r('cam', 'DCIM')]));

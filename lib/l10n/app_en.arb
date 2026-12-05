@@ -2573,7 +2573,7 @@
   "connectShareThisDeviceHint": "Let a phone or PC on the same Wi-Fi connect to this one",
   "connectToDevice": "Connect to a device",
   "connectToDeviceHint": "Scan a QR code or type a code",
-  "connectChooseHint": "On the other device, open Settings → Connect a device → Share this device.",
+  "connectChooseHint": "On the other device, open Devices → Show my code.",
   "connectScanQr": "Scan QR code",
   "connectScanQrHint": "Point the camera at the code on the other device",
   "connectTypeCode": "Type a code",

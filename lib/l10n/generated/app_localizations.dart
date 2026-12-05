@@ -5508,7 +5508,7 @@ abstract class AppLocalizations {
   /// No description provided for @connectChooseHint.
   ///
   /// In en, this message translates to:
-  /// **'On the other device, open Settings → Connect a device → Share this device.'**
+  /// **'On the other device, open Devices → Show my code.'**
   String get connectChooseHint;
 
   /// No description provided for @connectScanQr.

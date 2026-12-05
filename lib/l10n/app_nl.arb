@@ -900,7 +900,7 @@
   "connectShareThisDeviceHint": "Laat een telefoon of pc op hetzelfde Wi-Fi-netwerk verbinding maken met dit apparaat",
   "connectToDevice": "Verbinden met een apparaat",
   "connectToDeviceHint": "Scan een QR-code of typ een code",
-  "connectChooseHint": "Open op het andere apparaat Instellingen → Apparaat verbinden → Dit apparaat delen.",
+  "connectChooseHint": "Open op het andere apparaat Apparaten → Mijn code tonen.",
   "connectScanQr": "QR-code scannen",
   "connectScanQrHint": "Richt de camera op de code op het andere apparaat",
   "connectTypeCode": "Code typen",
