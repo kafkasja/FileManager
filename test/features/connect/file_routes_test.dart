@@ -8,6 +8,7 @@ import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kfm/core/background/serial_lock.dart';
 import 'package:kfm/core/db/app_database.dart';
+import 'package:kfm/core/files/disk_folders.dart';
 import 'package:kfm/core/files/file_query.dart';
 import 'package:kfm/core/files/file_ref.dart';
 import 'package:kfm/core/index/index_query.dart';
@@ -386,6 +387,75 @@ void main() {
       (await call('GET', '${ApiRoutes.folders}?rootId=x&path=')).statusCode,
       403,
     );
+  });
+
+  test('GET /v1/folders merges empty disk folders and GET /v1/files runs '
+      'syncFolder for fresh files', () async {
+    final synced = <String>[];
+    final freshHandler = buildSharePipeline(
+      served: [LocalAddress(InternetAddress('192.168.1.23'), 24, 'wlan0')],
+      authenticate: authenticate(sessions),
+      routes: fileRoutes(
+        FileRoutesEnv(
+          guard: AllowListGuard(
+            scopeOf: scopes.scopeOf,
+            source: () => files,
+            paths: fakeGuard(
+              existing: {_root, '$_root/DCIM', '$_root/DCIM/FreshEmpty'},
+            ),
+          ),
+          scopeOf: scopes.scopeOf,
+          sessions: sessions,
+          source: () => files,
+          dao: () => dao,
+          addToIndex: (_) async {},
+          canSeeAllFiles: () => true,
+          thumbnails: () async => _FakeThumbs(),
+          trash: () => trash,
+          diskFolders: (parent) async => parent == '$_root/DCIM'
+              ? const [
+                  DiskFolder('$_root/DCIM/FreshEmpty'),
+                  DiskFolder('$_root/DCIM/.hidden', hidden: true),
+                  DiskFolder('$_root/DCIM/sub'),
+                ]
+              : const [],
+          syncFolder: (folder) async {
+            synced.add(folder);
+            final added = files.addFile(
+              '$folder/just_created.txt',
+              modifiedAt: DateTime.utc(2026, 2),
+            );
+            await dao.upsertBatch([added], 2);
+          },
+        ),
+      ),
+    );
+    Future<Response> req(String pathAndQuery) async => await freshHandler(
+      Request(
+        'GET',
+        Uri.parse('https://192.168.1.23:4433$pathAndQuery'),
+        headers: {'authorization': 'Bearer ${issued.token}'},
+        context: {
+          'shelf.io.connection_info': FakeConnectionInfo('192.168.1.40'),
+        },
+      ),
+    );
+    final foldersRes = await req('${ApiRoutes.folders}?rootId=cam&path=');
+    expect(foldersRes.statusCode, 200);
+    final folders = FoldersResponseDto.fromJson(await json(foldersRes)).folders;
+    expect(folders.map((f) => f.name), contains('FreshEmpty'));
+    expect(folders.map((f) => f.name), isNot(contains('.hidden')));
+    // Indexed folder keeps its real count and is not duplicated.
+    expect(
+      folders.where((f) => f.name == 'sub').single.fileCount,
+      1,
+    );
+
+    final filesRes = await req(listUrl(const RemoteQueryDto(rootId: 'cam')));
+    expect(filesRes.statusCode, 200);
+    expect(synced, ['$_root/DCIM']);
+    final page = FilePageDto.fromJson(await json(filesRes));
+    expect(page.items.map((i) => i.name), contains('just_created.txt'));
   });
 
   group('one file', () {

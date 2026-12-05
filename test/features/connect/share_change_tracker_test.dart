@@ -145,6 +145,30 @@ void main() {
   });
 
   test(
+    'fsChanges (e.g. a new empty folder on Windows) bumps the change token',
+    () async {
+      final fsEvents = StreamController<Object?>.broadcast();
+      final t = ShareChangeTracker(
+        dao: () => dao,
+        scopes: scopes,
+        canSeeAllFiles: () => true,
+        indexChanges: () => indexTicks.stream,
+        filesChanges: () => filesEvents.stream,
+        fsChanges: () => fsEvents.stream,
+        onFileChange: (c, roots) => forwarded.add((c, roots)),
+      )..start();
+      scopes.set('fp', ShareScope([_r('cam', 'DCIM')]));
+      await pumpEventQueue();
+      final t0 = await t.tokenFor('fp');
+      fsEvents.add('created');
+      await pumpEventQueue();
+      expect(await t.tokenFor('fp'), isNot(t0));
+      await t.stop();
+      await fsEvents.close();
+    },
+  );
+
+  test(
     'stopped: a failing digest gives a null token, never an error',
     () async {
       scopes.set('fp', ShareScope([_r('cam', 'DCIM')]));

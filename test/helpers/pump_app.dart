@@ -15,6 +15,7 @@ import 'package:kfm/core/files/open_with.dart';
 import 'package:kfm/core/index/index_providers.dart';
 import 'package:kfm/core/platform/permissions/storage_access_provider.dart';
 import 'package:kfm/core/thumbs/thumbnail_cache.dart';
+import 'package:kfm/desktop/browse/disk_folders.dart';
 import 'package:kfm/features/swipe/ui/video_controller_pool.dart';
 
 import '../core/files/fake_file_source.dart';
@@ -38,6 +39,7 @@ Future<TestApp> pumpApp(
   FakeFileSource? files,
   FakeVideoFactory? videos,
   FakeOpenWith? openWith,
+  DiskFolderLister? diskFolders,
   List<Override> overrides = const [],
   // L3: the first-time tutorial would cover the swipe screen; only the
   // onboarding tests want it.
@@ -76,6 +78,9 @@ Future<TestApp> pumpApp(
   final thumbDir = Directory.systemTemp.createTempSync('kfm_app_thumbs');
   final container = ProviderContainer(
     overrides: [
+      diskFolderListerProvider.overrideWithValue(
+        diskFolders ?? (_) async => const [],
+      ),
       ...overrides,
       appDatabaseProvider.overrideWithValue(db),
       permissionServiceProvider.overrideWithValue(service),

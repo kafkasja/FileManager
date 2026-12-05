@@ -47,11 +47,18 @@ void main() {
       findsOneWidget,
     );
 
+    // Snackbars sit above the tiles and shell menus.
+    void hideSnackBars() => tester
+        .state<ScaffoldMessengerState>(find.byType(ScaffoldMessenger))
+        .removeCurrentSnackBar();
+
     // Tapping a selected file again keeps it (first time: the tip).
     await tester.tap(_tile('c1.jpg'));
     await tester.pumpAndSettle();
     expect(state().ids, {id('c1.jpg')});
     expect(find.textContaining('use Edit selection'), findsOneWidget);
+    hideSnackBars();
+    await tester.pumpAndSettle();
     await tester.tap(_tile('c2.jpg'));
     await tester.pumpAndSettle();
     expect(state().ids, {id('c1.jpg'), id('c2.jpg')});
@@ -62,10 +69,6 @@ void main() {
     expect(state().mode, SelectionMode.normal);
     expect(find.textContaining('2 selected'), findsOneWidget);
 
-    // Snackbars sit above the shell's menus.
-    void hideSnackBars() => tester
-        .state<ScaffoldMessengerState>(find.byType(ScaffoldMessenger))
-        .removeCurrentSnackBar();
     hideSnackBars();
     await tester.pumpAndSettle();
 

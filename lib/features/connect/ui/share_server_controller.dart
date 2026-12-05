@@ -7,6 +7,7 @@ import 'package:kfm/app/notification_l10n.dart';
 import 'package:kfm/features/connect/data/connect_providers.dart';
 import 'package:kfm/features/connect/data/discovery.dart';
 import 'package:kfm/features/connect/data/share_background.dart';
+import 'package:kfm/features/connect/data/share_change_tracker.dart';
 import 'package:kfm/features/connect/data/share_server.dart';
 import 'package:kfm/features/connect/domain/connection_request.dart';
 import 'package:kfm/features/connect/ui/link_controller.dart';
@@ -186,6 +187,9 @@ class ShareServerController extends _$ShareServerController {
       if (next.status == ShareServerStatus.running) {
         final keepAlive = await _keepAlive(gen);
         if (gen != _generation) return;
+        // N7/E1 live sync: keep observing for the full lifetime of the running
+        // server, even after ShareScreen closes or on the back-link side.
+        ref.read(shareChangeTrackerProvider).start();
         state = next.withKeepAlive(keepAlive);
         unawaited(_advertise(state, gen));
       } else {
@@ -284,6 +288,9 @@ class ShareServerController extends _$ShareServerController {
     ref.read(uploadStoreProvider).stop();
     // N12: undecided offers expire (their prompts close); grants stay.
     await ref.read(offerServiceProvider).onStopSharing();
+    if (ref.exists(shareChangeTrackerProvider)) {
+      unawaited(ref.read(shareChangeTrackerProvider).stop());
+    }
     await ref.read(shareServerProvider).stop();
     await background;
     state = ShareServerState.stopped;

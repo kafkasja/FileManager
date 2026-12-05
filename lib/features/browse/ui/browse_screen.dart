@@ -69,8 +69,6 @@ class BrowseScreen extends ConsumerWidget {
       BrowseLayout.folders => view.folder != null,
       BrowseLayout.sameTime => false,
     };
-    final newestFirst =
-        view.sort.field != FileSortField.date || view.sort.descending;
 
     return PopScope(
       // Back leaves Edit / Select mode, then goes up a folder.
@@ -97,28 +95,25 @@ class BrowseScreen extends ConsumerWidget {
                       : selector.exitSelect,
                 )
               : null,
-          title: Text(switch (mode) {
-            SelectionMode.normal => l10n.tabBrowse,
-            SelectionMode.select => l10n.selectionEnter,
-            SelectionMode.edit => l10n.selectionEditTitle,
-          }),
+          titleSpacing: selecting ? null : spacing * 1.5,
+          title: switch (mode) {
+            SelectionMode.normal => _SearchBarButton(
+              onPressed: () => unawaited(
+                context.push<void>(
+                  AppRoutes.search,
+                  extra: view.folderMode ? view.folder : null,
+                ),
+              ),
+            ),
+            SelectionMode.select => Text(l10n.selectionEnter),
+            SelectionMode.edit => Text(l10n.selectionEditTitle),
+          },
           actions: [
             if (mode == SelectionMode.select && canSelectAll)
               IconButton(
                 tooltip: l10n.selectionSelectAll,
                 icon: const Icon(Icons.select_all),
                 onPressed: () => unawaited(_selectAll(context, ref, view)),
-              ),
-            if (!selecting)
-              IconButton(
-                tooltip: l10n.searchOpen,
-                icon: const Icon(Icons.search),
-                onPressed: () => unawaited(
-                  context.push<void>(
-                    AppRoutes.search,
-                    extra: view.folderMode ? view.folder : null,
-                  ),
-                ),
               ),
             // E1: Connect is one tap away (phone or PC).
             if (!selecting)
@@ -129,19 +124,6 @@ class BrowseScreen extends ConsumerWidget {
                 onPressed: () =>
                     unawaited(context.push<void>(AppRoutes.connect)),
               ),
-            if (!selecting)
-              IconButton(
-                tooltip: l10n.collectionsOpen,
-                icon: const Icon(Icons.label_outline),
-                onPressed: () =>
-                    unawaited(context.push<void>(AppRoutes.collections)),
-              ),
-            if (!selecting)
-              IconButton(
-                tooltip: l10n.selectionEnter,
-                icon: const Icon(Icons.checklist),
-                onPressed: selector.enterSelect,
-              ),
             IconButton(
               tooltip: l10n.browseSortTitle,
               icon: const Icon(Icons.sort),
@@ -149,6 +131,10 @@ class BrowseScreen extends ConsumerWidget {
             ),
             PopupMenuButton<_MenuAction>(
               onSelected: (action) => switch (action) {
+                _MenuAction.select => selector.enterSelect(),
+                _MenuAction.collections => unawaited(
+                  context.push<void>(AppRoutes.collections),
+                ),
                 _MenuAction.newFolder => unawaited(
                   createFolderIn(
                     context,
@@ -191,6 +177,16 @@ class BrowseScreen extends ConsumerWidget {
                 ),
               },
               itemBuilder: (context) => [
+                if (!selecting)
+                  PopupMenuItem(
+                    value: _MenuAction.select,
+                    child: Text(l10n.selectionEnter),
+                  ),
+                if (!selecting)
+                  PopupMenuItem(
+                    value: _MenuAction.collections,
+                    child: Text(l10n.collectionsOpen),
+                  ),
                 PopupMenuItem(
                   value: _MenuAction.newFolder,
                   child: Text(l10n.browseNewFolder),
@@ -291,24 +287,6 @@ class BrowseScreen extends ConsumerWidget {
                         selected: view.kinds,
                         onSelect: controller.setKind,
                       ),
-                      Padding(
-                        padding: EdgeInsetsDirectional.symmetric(
-                          horizontal: spacing * 2,
-                        ),
-                        child: Text(
-                          // Same time always goes by date (B3).
-                          view.layout == BrowseLayout.sameTime
-                              ? sortLabel(
-                                  l10n,
-                                  FileSort(
-                                    FileSortField.date,
-                                    descending: newestFirst,
-                                  ),
-                                )
-                              : sortLabel(l10n, view.sort),
-                          style: Theme.of(context).textTheme.labelMedium,
-                        ),
-                      ),
                       const SelectionHint(),
                     ],
                   ),
@@ -348,6 +326,8 @@ class BrowseScreen extends ConsumerWidget {
 }
 
 enum _MenuAction {
+  select,
+  collections,
   newFolder,
   storage,
   similar,
@@ -356,6 +336,66 @@ enum _MenuAction {
   showHidden,
   restoreSelection,
   swipeThese,
+}
+
+/// Tappable search pill in the Browse AppBar (replaces the cramped "Browse"
+/// title so search is one tap away without truncating the bar).
+class _SearchBarButton extends StatelessWidget {
+  const new({required this.onPressed});
+
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final scheme = Theme.of(context).colorScheme;
+    final spacing = context.tokens.spacing;
+    return Tooltip(
+      message: l10n.searchOpen,
+      child: Semantics(
+        button: true,
+        label: l10n.searchOpen,
+        excludeSemantics: true,
+        child: Material(
+          color: scheme.surfaceContainerHighest,
+          borderRadius: BorderRadius.circular(24),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onPressed,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 40),
+              child: Padding(
+                padding: EdgeInsetsDirectional.symmetric(
+                  horizontal: spacing * 1.5,
+                  vertical: spacing,
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.search,
+                      size: 20,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                    SizedBox(width: spacing),
+                    Flexible(
+                      child: Text(
+                        l10n.searchHint,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _Body extends ConsumerWidget {
@@ -436,7 +476,8 @@ class _Body extends ConsumerWidget {
       }
       ref
         ..invalidate(filePagesProvider(view.query))
-        ..invalidate(browseCountProvider(view.query));
+        ..invalidate(browseCountProvider(view.query))
+        ..invalidate(browseFoldersProvider(view.query, parent: view.folder));
     } on Object {
       messenger
         ..hideCurrentSnackBar()

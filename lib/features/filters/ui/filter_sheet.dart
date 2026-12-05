@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -157,10 +158,11 @@ class _FilterSheetState extends ConsumerState<_FilterSheet> {
     return AdaptiveScrollSheet(
       initialChildSize: 0.85,
       maxChildSize: 0.95,
-      builder: (context, scroll, {required shrinkWrap}) => Column(
-        children: [
-          Expanded(
-            child: ListView(
+      builder: (context, scroll, {required shrinkWrap}) => LayoutBuilder(
+        builder: (context, constraints) => Column(
+          children: [
+            Expanded(
+              child: ListView(
               controller: scroll,
               padding: EdgeInsetsDirectional.symmetric(horizontal: spacing * 2),
               children: [
@@ -370,50 +372,61 @@ class _FilterSheetState extends ConsumerState<_FilterSheet> {
             ),
           ),
           const Divider(height: 1),
-          SafeArea(
-            child: Padding(
-              padding: EdgeInsetsDirectional.all(spacing * 2),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      problem != null
-                          ? _problemText(l10n, problem)
-                          : _count == null
-                          ? ''
-                          : l10n.filterMatches(_count!),
-                      style: TextStyle(
-                        color: problem != null
-                            ? Theme.of(context).colorScheme.error
-                            : null,
+          ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: math.max(0, constraints.maxHeight - 1),
+            ),
+            child: SingleChildScrollView(
+              child: SafeArea(
+                top: false,
+                child: Padding(
+                  padding: EdgeInsetsDirectional.all(spacing * 2),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          problem != null
+                              ? _problemText(l10n, problem)
+                              : _count == null
+                              ? ''
+                              : l10n.filterMatches(_count!),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: problem != null
+                                ? Theme.of(context).colorScheme.error
+                                : null,
+                          ),
+                        ),
                       ),
-                    ),
-                  ),
-                  // The buttons stack when they don't fit (big text).
-                  Flexible(
-                    child: OverflowBar(
-                      alignment: MainAxisAlignment.end,
-                      overflowAlignment: OverflowBarAlignment.end,
-                      spacing: spacing,
-                      children: [
-                        TextButton(
-                          onPressed: f.isEmpty
-                              ? null
-                              : () => _set(FileFilter.none),
-                          child: Text(l10n.reset),
+                      // The buttons stack when they don't fit (big text).
+                      Flexible(
+                        child: OverflowBar(
+                          alignment: MainAxisAlignment.end,
+                          overflowAlignment: OverflowBarAlignment.end,
+                          spacing: spacing,
+                          children: [
+                            TextButton(
+                              onPressed: f.isEmpty
+                                  ? null
+                                  : () => _set(FileFilter.none),
+                              child: Text(l10n.reset),
+                            ),
+                            FilledButton(
+                              onPressed: problem == null ? _apply : null,
+                              child: Text(l10n.filterApply),
+                            ),
+                          ],
                         ),
-                        FilledButton(
-                          onPressed: problem == null ? _apply : null,
-                          child: Text(l10n.filterApply),
-                        ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
-                ],
+                ),
               ),
             ),
           ),
         ],
+        ),
       ),
     );
   }

@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kfm/app/theme/app_tokens.dart';
 import 'package:kfm/core/db/db_providers.dart';
 import 'package:kfm/core/db/settings/app_settings.dart';
+import 'package:kfm/core/files/disk_folders.dart';
 import 'package:kfm/core/index/index_query.dart';
 import 'package:kfm/core/platform/permissions/storage_access.dart';
 import 'package:kfm/features/browse/data/recent_searches.dart';
@@ -52,15 +53,42 @@ Finder _tile(String name) =>
     find.bySemanticsLabel(RegExp('^${RegExp.escape(name)}, '));
 
 void main() {
-  testWidgets('All shows every visible file; type chips filter; hidden files '
-      'stay out', (tester) async {
-    await pumpApp(tester, files: _library());
+  testWidgets('All hides Other junk by default and shows non-media as list '
+      'rows; type chips filter; hidden files stay out', (tester) async {
+    final files = _library()..addFile('$_root/AppData/cache.bin');
+    await pumpApp(tester, files: files);
     await _openBrowse(tester);
     expect(find.byType(BrowseScreen), findsOneWidget);
-    for (final name in ['c1.jpg', 'c2.jpg', 't1.jpg', 'w1.jpg', 'w.pdf']) {
+    // Top bar has the Search pill (not a truncated "Browse" title).
+    expect(find.text('Search files'), findsOneWidget);
+    // Non-media files render as readable FileListRow with parent folder.
+    expect(find.byType(FileListRow), findsWidgets);
+    expect(find.textContaining('Download ·'), findsWidgets);
+    // FileKind.other stays out of Browse → All by default.
+    expect(_tile('cache.bin'), findsNothing);
+    expect(_tile('.secret.txt'), findsNothing);
+    for (final name in ['w.pdf', 'w1.jpg', 't1.jpg', 'c2.jpg']) {
+      await tester.scrollUntilVisible(
+        _tile(name),
+        150,
+        scrollable: find.byType(Scrollable).first,
+      );
       expect(_tile(name), findsOneWidget, reason: name);
     }
-    expect(_tile('.secret.txt'), findsNothing);
+    await tester.scrollUntilVisible(
+      _tile('c1.jpg'),
+      150,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(_tile('c1.jpg'), findsOneWidget);
+
+    // Bring header back and check Other chip shows cache.bin as a list row.
+    await tester.drag(find.byType(CustomScrollView).first, const Offset(0, 300));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Other'));
+    await tester.pumpAndSettle();
+    expect(find.text('cache.bin'), findsOneWidget);
+    expect(find.byType(FileListRow), findsOneWidget);
 
     await tester.tap(find.text('Documents'));
     await tester.pumpAndSettle();
@@ -69,6 +97,11 @@ void main() {
 
     await tester.tap(find.text('All').first);
     await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      _tile('c1.jpg'),
+      150,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(_tile('c1.jpg'), findsOneWidget);
   });
 
@@ -96,6 +129,11 @@ void main() {
     expect(find.text('manual.pdf'), findsNothing);
 
     await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.drag(
+      find.byType(CustomScrollView).first,
+      const Offset(0, 300),
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.text('Folders'));
     await tester.pumpAndSettle();
@@ -150,12 +188,12 @@ void main() {
       ..addFile('$_root/DCIM/Camera/huge.mp4', bytes: List.filled(10, 1));
     final app = await pumpApp(tester, files: files);
     await _openBrowse(tester);
-    expect(find.text('3 B'), findsWidgets);
+    expect(find.text('10 B'), findsWidgets);
 
     final settings = app.container.read(settingsRepositoryProvider);
     await settings.write(AppSettings.browseShowSizes, false);
     await tester.pumpAndSettle();
-    expect(find.text('3 B'), findsNothing);
+    expect(find.text('10 B'), findsNothing);
   });
 
   testWidgets('a big file gets a highlighted size even with sizes off', (
@@ -188,10 +226,15 @@ void main() {
     expect(find.text('200 MB'), findsOneWidget);
   });
 
-  testWidgets('folder mode: volumes, drill down, breadcrumb back up', (
-    tester,
-  ) async {
-    await pumpApp(tester, files: _library());
+  testWidgets('folder mode: volumes, drill down, empty disk folders, '
+      'breadcrumb back up', (tester) async {
+    await pumpApp(
+      tester,
+      files: _library(),
+      diskFolders: (parent) async => parent == '$_root/DCIM'
+          ? const [DiskFolder('$_root/DCIM/EmptyNew')]
+          : const [],
+    );
     await _openBrowse(tester);
     await tester.tap(find.text('Folders'));
     await tester.pumpAndSettle();
@@ -199,6 +242,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('DCIM'));
     await tester.pumpAndSettle();
+    expect(find.text('EmptyNew'), findsOneWidget);
     await tester.tap(find.widgetWithText(ListTile, 'Camera'));
     await tester.pumpAndSettle();
     expect(_tile('c1.jpg'), findsOneWidget);
@@ -216,12 +260,22 @@ void main() {
     await pumpApp(tester, files: _library(), openWith: openWith);
     await _openBrowse(tester);
 
+    await tester.drag(
+      find.byType(CustomScrollView).first,
+      const Offset(0, -300),
+    );
+    await tester.pumpAndSettle();
     await tester.tap(_tile('c1.jpg'));
     await tester.pumpAndSettle();
     expect(find.byType(PagedFileViewer), findsOneWidget);
     await tester.tap(find.byTooltip('Close'));
     await tester.pumpAndSettle();
 
+    await tester.drag(
+      find.byType(CustomScrollView).first,
+      const Offset(0, 300),
+    );
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Documents'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('notes.txt'));

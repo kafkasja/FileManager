@@ -12,6 +12,7 @@ import 'package:kfm/core/index/index_query.dart';
 import 'package:kfm/core/index/source_rule.dart';
 import 'package:kfm/core/platform/permissions/storage_access_provider.dart';
 import 'package:kfm/core/utils/debouncer.dart';
+import 'package:kfm/desktop/browse/disk_folders.dart';
 import 'package:kfm/features/browse/domain/browse_source_chip.dart';
 import 'package:meta/meta.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
@@ -244,6 +245,8 @@ Future<int> browseCount(Ref ref, IndexQuery query) async {
 }
 
 /// Folder mode: child folders of [parent] (null = volumes) for [scope].
+/// Merges direct subfolders from disk when [parent] is open and All files
+/// access is granted so empty and newly created folders show up at once.
 @riverpod
 Future<List<FolderEntry>> browseFolders(
   Ref ref,
@@ -255,9 +258,26 @@ Future<List<FolderEntry>> browseFolders(
       ref.watch(storageAccessControllerProvider).value?.canSeeAllFiles ?? false;
   final visible = scope.visible(canSeeAllFiles: canSeeAll);
   if (visible == null) return const [];
-  return await ref
+  final indexed = await ref
       .watch(mediaIndexDaoProvider)
       .folders(parent: parent, scope: visible);
+  if (parent == null || !canSeeAll) return indexed;
+  final disk = await ref.watch(diskFolderListerProvider)(parent);
+  if (disk.isEmpty) return indexed;
+  final seen = {for (final e in indexed) e.path.toLowerCase()};
+  final merged = [...indexed];
+  for (final d in disk) {
+    final show = switch (scope.hidden) {
+      HiddenFilter.exclude => !d.hidden,
+      HiddenFilter.include => true,
+      HiddenFilter.only => d.hidden,
+    };
+    if (!show || seen.contains(d.path.toLowerCase())) continue;
+    seen.add(d.path.toLowerCase());
+    merged.add(FolderEntry(d.path, 0));
+  }
+  merged.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+  return merged;
 }
 
 /// "Other" source: the folders holding files no rule recognised, by file

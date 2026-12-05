@@ -86,7 +86,8 @@ void main() {
     await _tap(tester, find.byTooltip('Close'));
     _hideSnackBars(tester);
 
-    await _tap(tester, find.byTooltip('Tags & favorites'));
+    await _tap(tester, find.byTooltip('Show menu'));
+    await _tap(tester, find.text('Tags & favorites'));
     expect(
       find.descendant(
         of: find.byType(CollectionsScreen),

@@ -50,7 +50,9 @@ Future<void> _tap(WidgetTester tester, Finder f) async {
 Future<void> _openCollections(WidgetTester tester) async {
   await tester.tap(find.text('Browse'));
   await tester.pumpAndSettle();
-  await tester.tap(find.byTooltip('Tags & favorites'));
+  await tester.tap(find.byTooltip('Show menu'));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('Tags & favorites'));
   await tester.pumpAndSettle();
   expect(find.byType(CollectionsScreen), findsOneWidget);
 }

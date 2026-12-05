@@ -43,15 +43,12 @@ Future<TestApp> pumpDesktopApp(
     tester,
     files: files,
     videos: videos,
+    diskFolders: diskFolders,
     overrides: [
       formFactorProvider.overrideWithValue(FormFactor.desktop),
       // The fake file source has no disk folders to remove.
       emptyDirRemoverProvider.overrideWithValue((_) async => false),
       subfolderListerProvider.overrideWithValue((_) async => const []),
-      // …nor folders on disk for Browse (only the index's).
-      diskFolderListerProvider.overrideWithValue(
-        diskFolders ?? (_) async => const [],
-      ),
       // E3: nor files outside the index.
       diskFileListerProvider.overrideWithValue(
         diskFiles ?? (_) async => DiskFiles.empty,

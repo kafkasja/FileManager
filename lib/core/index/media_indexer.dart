@@ -286,6 +286,13 @@ class MediaIndexer {
   Future<void> refreshFolder(String rootPath, {bool recursive = true}) =>
       _serial(() => _refreshFolder(rootPath, recursive: recursive));
 
+  /// Reconciles one folder (non-recursive) against the file source, writing
+  /// to `media_index` only when files were actually added, changed, or
+  /// removed. Used by remote browse so fresh files appear immediately without
+  /// bumping `indexed_at_ms` when nothing changed.
+  Future<void> syncFolder(String rootPath) =>
+      _serial(() => _syncFolder(rootPath));
+
   Future<void> dispose() async {
     _fileTimer?.cancel();
     _changeTimer?.cancel();
@@ -394,6 +401,51 @@ class MediaIndexer {
       keepUnder: await _keepRoots(),
     );
   }
+
+  Future<void> _syncFolder(String rootPath) async {
+    final kinds = _allowedKinds();
+    final query = FileQuery(
+      kinds: kinds,
+      rootPath: rootPath,
+      recursive: false,
+      includeHidden: _canSeeAllFiles(),
+    );
+    final scanned = <String, FileRef>{};
+    await for (final page in _source.scan(query: query)) {
+      for (final f in page) {
+        scanned[f.id] = f;
+      }
+    }
+    final storedSpelling = await _dao.storedFolderSpelling(rootPath) ?? rootPath;
+    final existing = await _dao.filesInFolder(storedSpelling, kinds: kinds);
+    final existingById = {for (final f in existing) f.id: f};
+    final toUpsert = <FileRef>[
+      for (final f in scanned.values)
+        if (_fileChanged(existingById[f.id], f)) f,
+    ];
+    final keep = await _keepRoots();
+    final toDelete = <String>[
+      for (final f in existing)
+        if (!scanned.containsKey(f.id) && !_isUnder(f.folderPath, keep)) f.id,
+    ];
+    if (toUpsert.isEmpty && toDelete.isEmpty) return;
+    if (toUpsert.isNotEmpty) {
+      final generation = await _settings.read(AppSettings.indexGeneration);
+      await _dao.upsertBatch(toUpsert, generation, now: _clock());
+    }
+    if (toDelete.isNotEmpty) {
+      await _dao.deleteIds(toDelete);
+    }
+  }
+
+  static bool _fileChanged(FileRef? old, FileRef now) =>
+      old == null ||
+      old.name != now.name ||
+      old.sizeBytes != now.sizeBytes ||
+      old.modifiedAt.millisecondsSinceEpoch !=
+          now.modifiedAt.millisecondsSinceEpoch ||
+      old.hidden != now.hidden ||
+      old.folderPath != now.folderPath;
 
   /// Like the walker: a dot-file, a dot folder on the way, or a `.nomedia`
   /// in its folder or any folder above it (up to the volume root).

@@ -91,6 +91,10 @@ class _FileResultsViewState extends ConsumerState<FileResultsView> {
   /// E4: the file flashed once after "Open folder" scrolled to it.
   String? _flashId;
 
+  /// Mixed grid+list mode bookkeeping for `_loadedEnd` and `_reveal`.
+  Map<String, int>? _mixedRowOfId;
+  int? _loadedMixedRows;
+
   @override
   Widget build(BuildContext context) {
     if (widget.scrollToTopTab case final tab?) {
@@ -106,27 +110,34 @@ class _FileResultsViewState extends ConsumerState<FileResultsView> {
         }
       }
     }
-    Widget view = CustomScrollView(
-      // One scroll position per view; kept while the tab is switched away.
-      key: PageStorageKey<IndexQuery>(query),
-      controller: _scroll,
-      // Pull to refresh works on a short list too.
-      physics: widget.onRefresh == null
-          ? null
-          : const AlwaysScrollableScrollPhysics(),
-      slivers: [...widget.leading, if (widget.showFiles) _results(context)],
-    );
-    // E4 (H7): the extent is stable, so the thumb can be dragged through
-    // thousands of files (placeholders fill in as pages load).
-    if (widget.showFiles) {
-      view = Scrollbar(controller: _scroll, interactive: true, child: view);
-    }
-    if (widget.onRefresh case final refresh?) {
-      view = RefreshIndicator(onRefresh: refresh, child: view);
-    }
-    return NotificationListener<ScrollUpdateNotification>(
-      onNotification: _onScroll,
-      child: view,
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        Widget view = CustomScrollView(
+          // One scroll position per view; kept while the tab is switched away.
+          key: PageStorageKey<IndexQuery>(query),
+          controller: _scroll,
+          // Pull to refresh works on a short list too.
+          physics: widget.onRefresh == null
+              ? null
+              : const AlwaysScrollableScrollPhysics(),
+          slivers: [
+            ...widget.leading,
+            if (widget.showFiles) _results(context, constraints.maxWidth),
+          ],
+        );
+        // E4 (H7): the extent is stable, so the thumb can be dragged through
+        // thousands of files (placeholders fill in as pages load).
+        if (widget.showFiles) {
+          view = Scrollbar(controller: _scroll, interactive: true, child: view);
+        }
+        if (widget.onRefresh case final refresh?) {
+          view = RefreshIndicator(onRefresh: refresh, child: view);
+        }
+        return NotificationListener<ScrollUpdateNotification>(
+          onNotification: _onScroll,
+          child: view,
+        );
+      },
     );
   }
 
@@ -167,8 +178,9 @@ class _FileResultsViewState extends ConsumerState<FileResultsView> {
             g.scrollOffset +
             g.mainAxisExtent;
       case RenderSliverMultiBoxAdaptor(:final firstChild?):
+        final count = _loadedMixedRows ?? loaded;
         return constraints.precedingScrollExtent +
-            loaded * firstChild.size.height;
+            count * firstChild.size.height;
       default:
         return null;
     }
@@ -231,9 +243,10 @@ class _FileResultsViewState extends ConsumerState<FileResultsView> {
         start = geometry.scrollOffset;
         extent = geometry.mainAxisExtent;
       case RenderSliverMultiBoxAdaptor(:final firstChild?):
-        // List rows all have the same height.
+        final rowIndex = _mixedRowOfId?[f.id] ?? index;
+        // List rows have consistent height; mixed rows approximate closely.
         extent = firstChild.size.height;
-        start = index * extent;
+        start = rowIndex * extent;
       default:
         return;
     }
@@ -264,12 +277,14 @@ class _FileResultsViewState extends ConsumerState<FileResultsView> {
         crossAxisSpacing: spacing / 4,
       );
 
-  Widget _results(BuildContext context) {
+  Widget _results(BuildContext context, double maxWidth) {
     final l10n = context.l10n;
     final spacing = context.tokens.spacing;
     final pages = ref.watch(filePagesProvider(query));
     final data = pages.value;
     if (data == null) {
+      _mixedRowOfId = null;
+      _loadedMixedRows = null;
       if (pages.hasError) {
         return SliverFillRemaining(
           hasScrollBody: false,
@@ -295,6 +310,8 @@ class _FileResultsViewState extends ConsumerState<FileResultsView> {
             );
     }
     if (data.unavailable || data.items.isEmpty) {
+      _mixedRowOfId = null;
+      _loadedMixedRows = null;
       if (widget.empty case final empty?) {
         return SliverFillRemaining(hasScrollBody: false, child: empty(context));
       }
@@ -311,6 +328,7 @@ class _FileResultsViewState extends ConsumerState<FileResultsView> {
     final notifier = ref.read(filePagesProvider(query).notifier);
     final showSizes = ref.watch(browseShowSizesProvider).value ?? true;
     final highlightBig = ref.watch(browseHighlightBigProvider).value ?? false;
+    final showFolder = query.folderPath == null;
     // E4 (H5): once for all tiles (no cloud badge Consumer per tile when
     // nothing was ever uploaded or badges are off).
     final showCloud =
@@ -371,78 +389,186 @@ class _FileResultsViewState extends ConsumerState<FileResultsView> {
       }
     }
 
+    Widget buildListRow(int i) {
+      final f = data.items[i];
+      final row = SelectableFile(
+        listRow: true,
+        key: ValueKey(f.id),
+        index: i,
+        items: data.items,
+        onOpen: () => open(i),
+        onPreview: () => unawaited(_preview(i)),
+        builder: (context, onTap) => FileListRow(
+          file: f,
+          onTap: onTap,
+          highlightBig: highlightBig,
+          bigFileBytes: bigFileBytes,
+          highlight: widget.highlight,
+          showCloud: showCloud,
+          showFolder: showFolder,
+          menu: normal ? FileActionsMenuButton(file: f) : null,
+        ),
+      );
+      return f.id == _flashId
+          ? _Flash(key: ValueKey('flash:${f.id}'), child: row)
+          : row;
+    }
+
+    Widget buildGridTile(int i) {
+      final f = data.items[i];
+      final tile = SelectableFile(
+        key: ValueKey(f.id),
+        index: i,
+        items: data.items,
+        onOpen: () => open(i),
+        onPreview: () => unawaited(_preview(i)),
+        builder: (context, onTap) => FileGridTile(
+          file: f,
+          onTap: onTap,
+          showSize: showSizes || query.sort.field == FileSortField.size,
+          highlightBig: highlightBig,
+          bigFileBytes: bigFileBytes,
+          highlight: widget.highlight,
+          showCloud: showCloud,
+          menu: normal ? FileActionsMenuButton(file: f, overlay: true) : null,
+        ),
+      );
+      return f.id == _flashId
+          ? _Flash(key: ValueKey('flash:${f.id}'), child: tile)
+          : tile;
+    }
+
     final asList = _asList;
+    final hasNonMedia = !asList && data.items.any((f) => !f.isMedia);
     // E4 (H3): a tile keyed by its file id keeps its element (and its
     // shown thumbnail) when a reload moves it to another index.
     int? indexOfKey(Key key) => switch (key) {
       ValueKey<String>(:final value) => data.indexOfId(value),
       _ => null,
     };
-    final body = asList
-        ? SliverList.builder(
-            key: _sliver,
-            itemCount: total,
-            findChildIndexCallback: indexOfKey,
-            itemBuilder: (context, i) {
-              maybeLoadMore(i);
-              if (i >= loaded) return const ResultsPlaceholder(listRow: true);
-              final f = data.items[i];
-              return SelectableFile(
-                listRow: true,
-                key: ValueKey(f.id),
-                index: i,
-                items: data.items,
-                onOpen: () => open(i),
-                onPreview: () => unawaited(_preview(i)),
-                builder: (context, onTap) => FileListRow(
-                  file: f,
-                  onTap: onTap,
-                  highlightBig: highlightBig,
-                  bigFileBytes: bigFileBytes,
-                  highlight: widget.highlight,
-                  showCloud: showCloud,
-                  menu: normal ? FileActionsMenuButton(file: f) : null,
+
+    final Widget body;
+    if (asList) {
+      _mixedRowOfId = null;
+      _loadedMixedRows = null;
+      body = SliverList.builder(
+        key: _sliver,
+        itemCount: total,
+        findChildIndexCallback: indexOfKey,
+        itemBuilder: (context, i) {
+          maybeLoadMore(i);
+          if (i >= loaded) return const ResultsPlaceholder(listRow: true);
+          return buildListRow(i);
+        },
+      );
+    } else if (!hasNonMedia) {
+      _mixedRowOfId = null;
+      _loadedMixedRows = null;
+      body = SliverPadding(
+        padding: EdgeInsets.all(spacing / 4),
+        sliver: SliverGrid.builder(
+          key: _sliver,
+          gridDelegate: _gridDelegate(spacing),
+          itemCount: total,
+          findChildIndexCallback: indexOfKey,
+          itemBuilder: (context, i) {
+            maybeLoadMore(i);
+            if (i >= loaded) return const ResultsPlaceholder();
+            return buildGridTile(i);
+          },
+        ),
+      );
+    } else {
+      // Mixed media + non-media: consecutive photos/videos stay in square
+      // grid rows, while every non-media file gets a full-width readable row.
+      final gap = spacing / 4;
+      final usable = math.max<double>(128, maxWidth - gap * 2);
+      final columns = math.max(1, ((usable + gap) / (128 + gap)).ceil());
+      final rows = <_MixedRow>[];
+      final rowOfId = <String, int>{};
+      var pendingMedia = <int>[];
+      void flushMedia() {
+        if (pendingMedia.isEmpty) return;
+        final rowIndex = rows.length;
+        for (final idx in pendingMedia) {
+          rowOfId[data.items[idx].id] = rowIndex;
+        }
+        rows.add(_MediaRow(pendingMedia));
+        pendingMedia = <int>[];
+      }
+
+      for (var i = 0; i < loaded; i++) {
+        final f = data.items[i];
+        if (f.isMedia) {
+          pendingMedia.add(i);
+          if (pendingMedia.length == columns) flushMedia();
+        } else {
+          flushMedia();
+          rowOfId[f.id] = rows.length;
+          rows.add(_FileRow(i));
+        }
+      }
+      flushMedia();
+      _mixedRowOfId = rowOfId;
+      _loadedMixedRows = rows.length;
+      final remaining = total - loaded;
+      final placeholderRows = remaining > 0 ? (remaining / columns).ceil() : 0;
+      body = SliverList.builder(
+        key: _sliver,
+        itemCount: rows.length + placeholderRows,
+        itemBuilder: (context, rowIdx) {
+          if (rowIdx >= rows.length) {
+            return Padding(
+              padding: EdgeInsetsDirectional.symmetric(
+                horizontal: gap,
+                vertical: gap / 2,
+              ),
+              child: Row(
+                children: [
+                  for (var c = 0; c < columns; c++) ...[
+                    if (c > 0) SizedBox(width: gap),
+                    const Expanded(
+                      child: AspectRatio(
+                        aspectRatio: 1,
+                        child: ResultsPlaceholder(),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            );
+          }
+          switch (rows[rowIdx]) {
+            case _FileRow(:final index):
+              maybeLoadMore(index);
+              return buildListRow(index);
+            case _MediaRow(:final indices):
+              maybeLoadMore(indices.last);
+              return Padding(
+                padding: EdgeInsetsDirectional.symmetric(
+                  horizontal: gap,
+                  vertical: gap / 2,
+                ),
+                child: Row(
+                  children: [
+                    for (var c = 0; c < columns; c++) ...[
+                      if (c > 0) SizedBox(width: gap),
+                      Expanded(
+                        child: c < indices.length
+                            ? AspectRatio(
+                                aspectRatio: 1,
+                                child: buildGridTile(indices[c]),
+                              )
+                            : const SizedBox.shrink(),
+                      ),
+                    ],
+                  ],
                 ),
               );
-            },
-          )
-        : SliverPadding(
-            padding: EdgeInsets.all(spacing / 4),
-            sliver: SliverGrid.builder(
-              key: _sliver,
-              gridDelegate: _gridDelegate(spacing),
-              itemCount: total,
-              findChildIndexCallback: indexOfKey,
-              itemBuilder: (context, i) {
-                maybeLoadMore(i);
-                if (i >= loaded) return const ResultsPlaceholder();
-                final f = data.items[i];
-                final tile = SelectableFile(
-                  key: ValueKey(f.id),
-                  index: i,
-                  items: data.items,
-                  onOpen: () => open(i),
-                  onPreview: () => unawaited(_preview(i)),
-                  builder: (context, onTap) => FileGridTile(
-                    file: f,
-                    onTap: onTap,
-                    showSize:
-                        showSizes || query.sort.field == FileSortField.size,
-                    highlightBig: highlightBig,
-                    bigFileBytes: bigFileBytes,
-                    highlight: widget.highlight,
-                    showCloud: showCloud,
-                    menu: normal
-                        ? FileActionsMenuButton(file: f, overlay: true)
-                        : null,
-                  ),
-                );
-                return f.id == _flashId
-                    ? _Flash(key: ValueKey('flash:${f.id}'), child: tile)
-                    : tile;
-              },
-            ),
-          );
+          }
+        },
+      );
+    }
     // No spinner sliver at the end: placeholders stand in for what loads.
     return SliverMainAxisGroup(
       slivers: [
@@ -454,6 +580,20 @@ class _FileResultsViewState extends ConsumerState<FileResultsView> {
       ],
     );
   }
+}
+
+sealed class _MixedRow {
+  const new();
+}
+
+final class _MediaRow extends _MixedRow {
+  const new(this.indices);
+  final List<int> indices;
+}
+
+final class _FileRow extends _MixedRow {
+  const new(this.index);
+  final int index;
 }
 
 /// A tile (or list row) for a result not loaded yet: the thumbnail

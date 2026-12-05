@@ -22,13 +22,13 @@ const _link = DeviceLink(
 /// TASK-E1c: Connect is easy to find, a linked device shows, and "Send to
 /// `device`" is the first file and selection action.
 void main() {
-  testWidgets('not linked: Browse has a Devices button and a Nearby card; '
-      'no chip, no Send to entry', (tester) async {
+  testWidgets('not linked: Browse has a Devices button in the top bar; '
+      'no duplicate Nearby card, no chip, no Send to entry', (tester) async {
     final app = await pumpApp(tester);
     expect(find.byKey(const ValueKey('link-chip')), findsNothing);
     await tester.tap(find.text('Browse'));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('browse-nearby-devices')), findsOneWidget);
+    expect(find.byKey(const ValueKey('browse-nearby-devices')), findsNothing);
     final items = app.container.read(fileMenuItemsProvider);
     expect(items.first.order, greaterThan(1));
     expect(

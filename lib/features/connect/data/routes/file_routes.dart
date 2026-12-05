@@ -5,6 +5,7 @@ import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart' as crypto;
 import 'package:kfm/core/background/file_hasher.dart';
+import 'package:kfm/core/files/disk_folders.dart';
 import 'package:kfm/core/files/file_names.dart';
 import 'package:kfm/core/files/file_op_exception.dart';
 import 'package:kfm/core/files/file_query.dart';
@@ -69,6 +70,8 @@ class FileRoutesEnv {
     this.diskLength = fileLengthOnDisk,
     this.listBudget = const Duration(seconds: 5),
     this.hashFile = hashFileRef,
+    this.diskFolders = listDiskFolders,
+    this.syncFolder,
   });
 
   final AllowListGuard guard;
@@ -93,6 +96,15 @@ class FileRoutesEnv {
 
   /// SHA-256 of a file, off the UI isolate (N10 `/sha256`).
   final Future<String> Function(FileRef f, FileSource source) hashFile;
+
+  /// Direct subfolders on disk so empty and freshly created folders appear in
+  /// `GET /v1/folders` even before they contain indexed files.
+  final DiskFolderLister diskFolders;
+
+  /// Optional non-recursive folder reconciliation (`MediaIndexer.syncFolder`)
+  /// run on page 1 of a single-folder listing so files created outside KFM
+  /// appear immediately.
+  final Future<void> Function(String folderPath)? syncFolder;
 }
 
 /// TASK-N7 server routes on the sharing device. Every route is wrapped in
@@ -334,6 +346,16 @@ Future<Response> _list(FileRoutesEnv env, Request r) async {
   final q = RemoteQueryDto.decode(params['q']!);
   var cursor = _parseCursor(params['cursor'], q.sort);
   final limit = (int.tryParse(params['limit'] ?? '') ?? 200).clamp(1, 500);
+  final first = cursor == null;
+  if (first && !q.includeSubfolders && env.syncFolder != null) {
+    try {
+      await env.syncFolder!(resolved.canonicalPath);
+    } on FileOpException {
+      // Fall back to the index if the folder can't be scanned right now.
+    } on FileSystemException {
+      // Same for I/O errors.
+    }
+  }
   final dao = env.dao();
   final query = IndexQuery(
     kinds: q.kinds,
@@ -352,7 +374,6 @@ Future<Response> _list(FileRoutesEnv env, Request r) async {
     mimePrefix: q.mimePrefix,
     screenshotsOnly: q.screenshotsOnly,
   ).visible(canSeeAllFiles: env.canSeeAllFiles());
-  final first = cursor == null;
   if (query == null) {
     return jsonOk(
       FilePageDto(items: const [], total: first ? 0 : null).toJson(),
@@ -395,25 +416,46 @@ Future<Response> _folders(FileRoutesEnv env, Request r) async {
   final root = _namedRoot(env, r, resolved);
   if (root == null) return apiError(ApiErrorCode.forbiddenPath);
   final scope = env.scopeOf(_session(r).clientFingerprint);
-  final visible = IndexQuery.all.visible(canSeeAllFiles: env.canSeeAllFiles());
+  final canSeeAll = env.canSeeAllFiles();
+  final visible = IndexQuery.all.visible(canSeeAllFiles: canSeeAll);
   if (visible == null) return jsonOk(const FoldersResponseDto([]).toJson());
   final dao = env.dao();
   final entries = await dao.folders(
     scope: visible,
     parent: await _indexSpelling(dao, resolved.canonicalPath),
   );
-  return jsonOk(
-    FoldersResponseDto([
-      for (final e in entries)
-        if (!PathGuard.isExcluded(e.path) && scope.rootFor(e.path) != null)
-          if (_relative(e.path, root) case final rel?)
-            RemoteFolderDto(
-              name: e.name,
-              relativePath: rel,
-              fileCount: e.fileCount,
-            ),
-    ]).toJson(),
-  );
+  final seen = <String>{};
+  final out = <RemoteFolderDto>[];
+  for (final e in entries) {
+    if (PathGuard.isExcluded(e.path) || scope.rootFor(e.path) == null) continue;
+    final rel = _relative(e.path, root);
+    if (rel == null) continue;
+    seen.add(e.path.toLowerCase());
+    out.add(
+      RemoteFolderDto(name: e.name, relativePath: rel, fileCount: e.fileCount),
+    );
+  }
+  if (canSeeAll) {
+    for (final d in await env.diskFolders(resolved.canonicalPath)) {
+      if (d.hidden) continue;
+      if (seen.contains(d.path.toLowerCase())) continue;
+      if (PathGuard.isExcluded(d.path) || scope.rootFor(d.path) == null) {
+        continue;
+      }
+      final rel = _relative(d.path, root);
+      if (rel == null) continue;
+      seen.add(d.path.toLowerCase());
+      out.add(
+        RemoteFolderDto(
+          name: nameOf(d.path),
+          relativePath: rel,
+          fileCount: 0,
+        ),
+      );
+    }
+    out.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+  }
+  return jsonOk(FoldersResponseDto(out).toJson());
 }
 
 // ---- one file ----

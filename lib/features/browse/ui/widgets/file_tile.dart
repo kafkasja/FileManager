@@ -7,6 +7,7 @@ import 'package:kfm/core/files/file_ref.dart';
 import 'package:kfm/core/thumbs/thumbnail.dart';
 import 'package:kfm/core/utils/format.dart';
 import 'package:kfm/core/utils/text_ranges.dart';
+import 'package:kfm/features/browse/ui/widgets/browse_parts.dart';
 import 'package:kfm/features/cloud/ui/cloud_badge.dart';
 
 /// Grid tile (TASK-B1): the thumbnail; non-media files show their name and
@@ -193,6 +194,7 @@ class FileListRow extends StatelessWidget {
     this.menu,
     this.highlight = const [],
     this.showCloud = true,
+    this.showFolder = false,
     super.key,
   });
 
@@ -207,6 +209,9 @@ class FileListRow extends StatelessWidget {
   /// X4's cloud badge can show (see [FileGridTile.showCloud]).
   final bool showCloud;
 
+  /// Show the file's parent folder in the subtitle (flat views across folders).
+  final bool showFolder;
+
   /// B4's ⋮ as the trailing widget (Normal mode only).
   final Widget? menu;
 
@@ -219,7 +224,11 @@ class FileListRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final locale = Localizations.localeOf(context).toLanguageTag();
+    final folder = showFolder && file.folderPath.isNotEmpty
+        ? nameOfFolder(context.l10n, file.folderPath)
+        : null;
     return ListTile(
+      visualDensity: VisualDensity.compact,
       onTap: onTap,
       trailing: menu,
       leading: SizedBox.square(
@@ -250,9 +259,12 @@ class FileListRow extends StatelessWidget {
       subtitle: ExcludeSemantics(
         child: Text(
           [
+            if (folder != null && folder.isNotEmpty) folder,
             formatBytes(file.sizeBytes, locale: locale),
             formatDate(file.sortDate, locale: locale),
           ].join(' · '),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
           style: highlightBig && file.sizeBytes >= bigFileBytes
               ? TextStyle(
                   color: Theme.of(context).colorScheme.error,

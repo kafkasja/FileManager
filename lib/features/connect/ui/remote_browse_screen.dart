@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -749,66 +750,153 @@ class _Grid extends StatelessWidget {
                 hasScrollBody: false,
                 child: Center(child: Text(l10n.remoteEmptyFolder)),
               ),
-            SliverPadding(
-              padding: EdgeInsetsDirectional.all(spacing / 4),
-              sliver: SliverGrid.builder(
-                gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
-                  maxCrossAxisExtent: 128,
-                  mainAxisSpacing: spacing / 4,
-                  crossAxisSpacing: spacing / 4,
-                ),
-                itemCount: items.length,
-                itemBuilder: (_, i) {
-                  final f = items[i];
-                  final isSelected = selected.contains(f.id);
-                  return GestureDetector(
-                    key: ValueKey(f.id),
-                    onLongPress: () => onLongPressFile(f),
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        FileGridTile(
-                          file: f,
-                          showSize: sizeSort,
-                          highlightBig: true,
-                          onTap: () => onTapFile(f, items),
-                        ),
-                        if (isSelected)
-                          IgnorePointer(
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                color: scheme.primary.withValues(alpha: 0.25),
-                                border: Border.all(
-                                  color: scheme.primary,
-                                  width: 3,
-                                ),
-                              ),
-                              child: Align(
-                                alignment: AlignmentDirectional.topEnd,
-                                child: Padding(
-                                  padding: EdgeInsetsDirectional.all(
-                                    spacing / 2,
-                                  ),
-                                  child: Icon(
-                                    Icons.check_circle,
-                                    color: scheme.primary,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                  );
-                },
-              ),
-            ),
+            _buildItemsSliver(context, items, sizeSort, spacing, scheme),
             SliverToBoxAdapter(
               child: _Footer(state: state, onRetry: onLoadMore),
             ),
           ],
         ),
       ),
+    );
+  }
+
+  Widget _buildItemsSliver(
+    BuildContext context,
+    List<FileRef> items,
+    bool sizeSort,
+    double spacing,
+    ColorScheme scheme,
+  ) {
+    if (items.isEmpty) return const SliverToBoxAdapter(child: SizedBox.shrink());
+    Widget buildGridTile(FileRef f) {
+      final isSelected = selected.contains(f.id);
+      return GestureDetector(
+        key: ValueKey(f.id),
+        onLongPress: () => onLongPressFile(f),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            FileGridTile(
+              file: f,
+              showSize: sizeSort,
+              highlightBig: true,
+              onTap: () => onTapFile(f, items),
+            ),
+            if (isSelected)
+              IgnorePointer(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: scheme.primary.withValues(alpha: 0.25),
+                    border: Border.all(color: scheme.primary, width: 3),
+                  ),
+                  child: Align(
+                    alignment: AlignmentDirectional.topEnd,
+                    child: Padding(
+                      padding: EdgeInsetsDirectional.all(spacing / 2),
+                      child: Icon(Icons.check_circle, color: scheme.primary),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      );
+    }
+
+    Widget buildListRow(FileRef f) {
+      final isSelected = selected.contains(f.id);
+      return GestureDetector(
+        key: ValueKey(f.id),
+        onLongPress: () => onLongPressFile(f),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: isSelected ? scheme.primary.withValues(alpha: 0.16) : null,
+          ),
+          child: FileListRow(
+            file: f,
+            highlightBig: true,
+            showCloud: false,
+            onTap: () => onTapFile(f, items),
+            menu: isSelected
+                ? Icon(Icons.check_circle, color: scheme.primary)
+                : null,
+          ),
+        ),
+      );
+    }
+
+    final hasMedia = items.any((f) => f.isMedia);
+    final hasNonMedia = items.any((f) => !f.isMedia);
+    if (!hasMedia) {
+      return SliverList.builder(
+        itemCount: items.length,
+        itemBuilder: (_, i) => buildListRow(items[i]),
+      );
+    }
+    if (!hasNonMedia) {
+      return SliverPadding(
+        padding: EdgeInsetsDirectional.all(spacing / 4),
+        sliver: SliverGrid.builder(
+          gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
+            maxCrossAxisExtent: 128,
+            mainAxisSpacing: spacing / 4,
+            crossAxisSpacing: spacing / 4,
+          ),
+          itemCount: items.length,
+          itemBuilder: (_, i) => buildGridTile(items[i]),
+        ),
+      );
+    }
+    final gap = spacing / 4;
+    final width = MediaQuery.sizeOf(context).width;
+    final columns = math.max(1, ((width - gap) / (128 + gap)).ceil());
+    final rows = <List<FileRef>>[];
+    var pendingMedia = <FileRef>[];
+    void flush() {
+      if (pendingMedia.isEmpty) return;
+      rows.add(pendingMedia);
+      pendingMedia = <FileRef>[];
+    }
+
+    for (final f in items) {
+      if (f.isMedia) {
+        pendingMedia.add(f);
+        if (pendingMedia.length == columns) flush();
+      } else {
+        flush();
+        rows.add([f]);
+      }
+    }
+    flush();
+    return SliverList.builder(
+      itemCount: rows.length,
+      itemBuilder: (_, rowIdx) {
+        final row = rows[rowIdx];
+        if (row.length == 1 && !row.first.isMedia) {
+          return buildListRow(row.first);
+        }
+        return Padding(
+          padding: EdgeInsetsDirectional.symmetric(
+            horizontal: gap,
+            vertical: gap / 2,
+          ),
+          child: Row(
+            children: [
+              for (var c = 0; c < columns; c++) ...[
+                if (c > 0) SizedBox(width: gap),
+                Expanded(
+                  child: c < row.length
+                      ? AspectRatio(
+                          aspectRatio: 1,
+                          child: buildGridTile(row[c]),
+                        )
+                      : const SizedBox.shrink(),
+                ),
+              ],
+            ],
+          ),
+        );
+      },
     );
   }
 }

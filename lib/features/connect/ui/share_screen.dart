@@ -14,7 +14,6 @@ import 'package:kfm/core/platform/screen_awake.dart';
 import 'package:kfm/features/connect/data/connect_providers.dart';
 import 'package:kfm/features/connect/data/pairing_secret_store.dart';
 import 'package:kfm/features/connect/data/remote_trash_service.dart';
-import 'package:kfm/features/connect/data/share_change_tracker.dart';
 import 'package:kfm/features/connect/data/share_server.dart';
 import 'package:kfm/features/connect/data/windows_share_check.dart';
 import 'package:kfm/features/connect/domain/pairing.dart';
@@ -55,9 +54,7 @@ class _ShareScreenState extends ConsumerState<ShareScreen> {
   // E1: the link keeps sharing running after this screen closes.
   late final LinkController _link;
   late final ScreenAwake _awake;
-  late final ShareChangeTracker _tracker;
   WindowsShareCheck? _windowsCheck;
-  ProviderSubscription<ShareServerState>? _statusSub;
   ProviderSubscription<RemoteRequestOutcome?>? _outcomeSub;
 
   @override
@@ -66,23 +63,9 @@ class _ShareScreenState extends ConsumerState<ShareScreen> {
     _controller = ref.read(shareServerControllerProvider.notifier);
     _link = ref.read(linkControllerProvider.notifier)..holdServer();
     _awake = ref.read(screenAwakeProvider);
-    _tracker = ref.read(shareChangeTrackerProvider);
     // PL1: "Allow on private networks only" before the firewall prompt.
     _windowsCheck = ref.read(windowsShareCheckProvider)
       ?..explainFirewall = _explainFirewall;
-    // N7 live sync: observe changes only while the server runs.
-    _statusSub = ref.listenManual(
-      shareServerControllerProvider,
-      (_, next) {
-        if (next.status == ShareServerStatus.running) {
-          _tracker.start();
-        } else {
-          unawaited(_tracker.stop());
-        }
-      },
-      // Sharing may already run (the screen was rebuilt).
-      fireImmediately: true,
-    );
     _outcomeSub = ref.listenManual(
       remoteRequestOutcomeStateProvider,
       (_, next) => _showOutcome(next),
@@ -119,9 +102,7 @@ class _ShareScreenState extends ConsumerState<ShareScreen> {
     if (_windowsCheck?.explainFirewall == _explainFirewall) {
       _windowsCheck?.explainFirewall = null;
     }
-    _statusSub?.close();
     _outcomeSub?.close();
-    unawaited(_tracker.stop());
     // E1: stops sharing unless a device is linked (the link owns it then).
     _link.releaseServer();
     _keepAwake(on: false);

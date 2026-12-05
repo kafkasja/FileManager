@@ -390,6 +390,24 @@ class MediaIndexDao extends DatabaseAccessor<AppDatabase>
     return row == null ? null : _toRef(row);
   }
 
+  /// Direct indexed files in [folderPath] (non-recursive), optionally filtered
+  /// by [kinds]. Includes hidden rows so folder reconciliation sees them too.
+  Future<List<FileRef>> filesInFolder(
+    String folderPath, {
+    Set<FileKind> kinds = const {},
+  }) async {
+    final rows =
+        await (select(mediaIndex)..where((t) {
+              var where = t.folderPath.equals(folderPath);
+              if (kinds.isNotEmpty) {
+                where = where & t.kind.isIn([for (final k in kinds) k.index]);
+              }
+              return where;
+            }))
+            .get();
+    return [for (final r in rows) _toRef(r)];
+  }
+
   /// U2: indexed ids of the files in `folderPath`, by name ("Swipe this
   /// folder" prefers the `ms:` id of an SD photo seen through SAF).
   Future<Map<String, String>> idsByNameIn(String folderPath) async {

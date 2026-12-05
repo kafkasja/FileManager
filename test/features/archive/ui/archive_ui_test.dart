@@ -94,7 +94,22 @@ Finder _menuOf(String name) => find.descendant(
   matching: find.byTooltip('File actions'),
 );
 
+Future<void> _longPressFile(WidgetTester tester, String name) async {
+  final finder = find.bySemanticsLabel(RegExp('^${RegExp.escape(name)}, '));
+  await tester.drag(
+    find.byType(CustomScrollView).first,
+    const Offset(0, -350),
+  );
+  await tester.pumpAndSettle();
+  await tester.longPress(finder);
+  await tester.pumpAndSettle();
+}
+
 Future<void> _zipMenu(WidgetTester tester, String item) async {
+  tester
+      .state<ScaffoldMessengerState>(find.byType(ScaffoldMessenger))
+      .removeCurrentSnackBar();
+  await tester.pumpAndSettle();
   await _tap(tester, _menuOf('photos.zip').first);
   await _tapText(tester, item);
 }
@@ -120,7 +135,11 @@ void main() {
     final s = await _pump(tester, files: files);
     await tester.tap(find.text('Browse'));
     await tester.pumpAndSettle();
-    await tester.longPress(find.bySemanticsLabel(RegExp(r'^c1\.jpg, ')));
+    await _longPressFile(tester, 'c1.jpg');
+    await tester.drag(
+      find.byType(CustomScrollView).first,
+      const Offset(0, -150),
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.bySemanticsLabel(RegExp(r'^c2\.jpg, ')));
     await tester.pumpAndSettle();
@@ -151,8 +170,7 @@ void main() {
   Future<void> compressC1(WidgetTester tester) async {
     await tester.tap(find.text('Browse'));
     await tester.pumpAndSettle();
-    await tester.longPress(find.bySemanticsLabel(RegExp(r'^c1\.jpg, ')));
-    await tester.pumpAndSettle();
+    await _longPressFile(tester, 'c1.jpg');
     await _tap(tester, find.byTooltip('More'));
     await _tapText(tester, 'Compress');
     await _tap(tester, find.widgetWithText(FilledButton, 'Compress'));
@@ -243,8 +261,7 @@ void main() {
     s.archive.blockReason = 'remote';
     await tester.tap(find.text('Browse'));
     await tester.pumpAndSettle();
-    await tester.longPress(find.bySemanticsLabel(RegExp(r'^c1\.jpg, ')));
-    await tester.pumpAndSettle();
+    await _longPressFile(tester, 'c1.jpg');
     await _tap(tester, find.byTooltip('More'));
     await _tapText(tester, 'Compress');
     expect(find.text("Can't zip files from this place yet"), findsOneWidget);

@@ -554,6 +554,8 @@ List<ServerRoute> shareServerRoutes(Ref ref) {
             false,
         thumbnails: () => ref.read(thumbnailCacheProvider.future),
         trash: () => ref.read(remoteTrashServiceProvider),
+        syncFolder: (folder) =>
+            ref.read(mediaIndexerProvider).syncFolder(folder),
       ),
     ),
     // N9: uploads into writable shared folders.

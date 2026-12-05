@@ -30,6 +30,7 @@ ShareChangeTracker shareChangeTracker(Ref ref) {
         false,
     indexChanges: () => ref.read(mediaIndexDaoProvider).watchChanges(),
     filesChanges: () => ref.read(filesTableChangesProvider),
+    fsChanges: () => ref.read(mediaChangesProvider),
     onFileChange: (change, roots) => ref
         .read(mediaIndexerProvider)
         .onFileChange(change, reconcileRoots: roots),
@@ -59,6 +60,7 @@ class ShareChangeTracker {
     required this._indexChanges,
     required this._filesChanges,
     required this._onFileChange,
+    this._fsChanges,
   });
 
   final MediaIndexDao Function() _dao;
@@ -66,22 +68,24 @@ class ShareChangeTracker {
   final bool Function() _canSeeAllFiles;
   final Stream<int> Function() _indexChanges;
   final Stream<FilesTableChange> Function() _filesChanges;
+  final Stream<Object?> Function()? _fsChanges;
   final void Function(FilesTableChange change, List<String> reconcileRoots)
   _onFileChange;
 
   final List<StreamSubscription<Object?>> _subs = [];
   int _indexVersion = 0;
+  int _fsVersion = 0;
   final Map<String, int> _scopeVersions = {};
 
-  /// Clients seen through [ShareScopeStore.changes] (for the reconcile
-  /// roots).
+  /// Clients seen through [ShareScopeStore.changes] or [tokenFor] (for the
+  /// reconcile roots).
   final Set<String> _clients = {};
   final Map<String, _Cached> _cache = {};
 
   bool get isRunning => _subs.isNotEmpty;
 
-  /// Share server started: observe the index, scope edits and (Android) the
-  /// Files table. Idempotent.
+  /// Share server started: observe the index, scope edits, directory watchers,
+  /// and (Android) the Files table. Idempotent.
   void start() {
     if (isRunning) return;
     _cache.clear();
@@ -95,11 +99,27 @@ class ShareChangeTracker {
       )
       ..add(
         _filesChanges().listen(
-          (c) => _onFileChange(c, reconcileRoots),
+          (c) {
+            _fsVersion++;
+            _indexVersion++;
+            _onFileChange(c, reconcileRoots);
+          },
           onError: (Object e) =>
               developer.log('files observer failed: $e', name: 'kfm.connect'),
         ),
       );
+    if (_fsChanges case final fs?) {
+      _subs.add(
+        fs().listen(
+          (_) {
+            _fsVersion++;
+            _indexVersion++;
+          },
+          onError: (Object e) =>
+              developer.log('fs observer failed: $e', name: 'kfm.connect'),
+        ),
+      );
+    }
   }
 
   /// Share server stopped: no observers left.
@@ -127,6 +147,7 @@ class ShareChangeTracker {
   /// The current token of [clientFingerprint]. A failed index read keeps
   /// the previous token (null if none): the heartbeat must not fail.
   Future<String?> tokenFor(String clientFingerprint) async {
+    _clients.add(clientFingerprint);
     final scope = _scopes.scopeOf(clientFingerprint);
     if (!isRunning) {
       try {
@@ -178,6 +199,7 @@ class ShareChangeTracker {
     ], kinds: kinds);
     final parts = [
       if (canSeeAll) 'all' else 'media',
+      if (_fsVersion > 0) 'fs:$_fsVersion',
       for (final (i, r) in scope.roots.indexed) ...[
         '${r.id}|${r.readOnly}',
         '${rows[i].count}|${rows[i].bytes}|${rows[i].newestIndexedAtMs}',

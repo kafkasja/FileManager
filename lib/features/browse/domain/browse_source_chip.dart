@@ -130,6 +130,18 @@ enum BrowseLayout {
   sameTime,
 }
 
+/// Kinds shown by Browse → All when no type chip is picked: photos, videos,
+/// audio, documents and archives — keeping `FileKind.other` (app data,
+/// caches, binaries, unknown extensions) out of the default feed. Users can
+/// still see them via the Other chip, Folders mode, or Search.
+const Set<FileKind> kBrowseDefaultKinds = {
+  FileKind.image,
+  FileKind.video,
+  FileKind.audio,
+  FileKind.document,
+  FileKind.archive,
+};
+
 /// What the Browse tab's main page shows. Immutable; [query] is what gets
 /// paged.
 @immutable
@@ -160,8 +172,11 @@ class BrowseView {
   final FileSort sort;
 
   IndexQuery get query {
+    final effectiveKinds = kinds.isEmpty && layout == BrowseLayout.all
+        ? kBrowseDefaultKinds
+        : kinds;
     final q = IndexQuery(
-      kinds: kinds,
+      kinds: effectiveKinds,
       sort: sort,
       hidden: showHidden ? HiddenFilter.include : HiddenFilter.exclude,
     );
