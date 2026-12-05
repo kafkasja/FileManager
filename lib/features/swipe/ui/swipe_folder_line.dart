@@ -16,6 +16,7 @@ import 'package:kfm/features/details/ui/file_details_sheet.dart';
 import 'package:kfm/features/external_storage/data/places_repository.dart';
 import 'package:kfm/features/settings/ui/settings_section.dart';
 import 'package:kfm/features/settings/ui/widgets/settings_tiles.dart';
+import 'package:kfm/features/swipe/ui/swipe_deck_controller.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 part 'swipe_folder_line.g.dart';
@@ -99,11 +100,21 @@ class SwipeFolderLine extends ConsumerWidget {
     );
   }
 
-  Future<void> _openSheet(BuildContext context, WidgetRef ref) =>
-      showAdaptiveSheet<void>(
-        context: context,
-        builder: (sheet) => _FolderSheet(file: file, remote: remote),
-      );
+  Future<void> _openSheet(BuildContext context, WidgetRef ref) async {
+    final openDetails = await showAdaptiveSheet<bool>(
+      context: context,
+      builder: (sheet) => _FolderSheet(file: file, remote: remote),
+    );
+    if (openDetails != true || !context.mounted) return;
+    await showFileDetails(
+      context,
+      file,
+      ref: ref,
+      onFileLeft: (f) => ref
+          .read(SwipeDeckScope.providerOf(context).notifier)
+          .removeFromUpcoming(f.id),
+    );
+  }
 }
 
 class _FolderSheet extends ConsumerWidget {
@@ -156,10 +167,7 @@ class _FolderSheet extends ConsumerWidget {
               ListTile(
                 leading: const Icon(Icons.info_outline),
                 title: Text(l10n.swipeFolderDetails),
-                onTap: () {
-                  Navigator.of(context).pop();
-                  unawaited(showFileDetails(context, file));
-                },
+                onTap: () => Navigator.of(context).pop(true),
               ),
           ],
         ),

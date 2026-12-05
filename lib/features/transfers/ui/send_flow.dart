@@ -505,6 +505,7 @@ class _SendDeviceSheet extends ConsumerWidget {
 
 /// The file ⋮ menu: "Send to…" (N12, local files).
 final FileMenuItem sendFileMenuItem = FileMenuItem(
+  id: FileMenuIds.sendTo,
   order: 19,
   label: (c) => c.l10n.sendTo,
   icon: Icons.send_to_mobile_outlined,

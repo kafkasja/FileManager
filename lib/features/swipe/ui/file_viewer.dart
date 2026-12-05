@@ -254,7 +254,15 @@ class _FileViewerState extends ConsumerState<FileViewer> {
             PositionedDirectional(
               end: 12,
               top: MediaQuery.paddingOf(context).top + 8,
-              child: _DetailsButton(file: file),
+              child: _DetailsButton(
+                file: file,
+                showActions: widget.swipeable,
+                onFileLeft: widget.swipeable
+                    ? (f) => ref
+                          .read(SwipeDeckScope.providerOf(context).notifier)
+                          .removeFromUpcoming(f.id)
+                    : null,
+              ),
             ),
           if (!widget.swipeable && widget.actions.isNotEmpty)
             SafeArea(
@@ -743,14 +751,22 @@ class _ViewerPageState extends ConsumerState<_ViewerPage> {
   }
 }
 
-/// ⓘ: the B10 details sheet (B7 showed a short fact list).
-class _DetailsButton extends StatelessWidget {
-  const new({required this.file});
+/// ⓘ: the B10 details sheet (with quick file actions when [showActions] is
+/// enabled, so Swipe mode users can send, share, move, rename, tag, etc.
+/// without leaving to Browse).
+class _DetailsButton extends ConsumerWidget {
+  const new({
+    required this.file,
+    this.showActions = true,
+    this.onFileLeft,
+  });
 
   final FileRef file;
+  final bool showActions;
+  final ValueChanged<FileRef>? onFileLeft;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
     return IconButton(
       tooltip: l10n.previewDetails,
@@ -759,7 +775,15 @@ class _DetailsButton extends StatelessWidget {
         foregroundColor: Colors.white,
       ),
       icon: const Icon(Icons.info_outline),
-      onPressed: () => unawaited(showFileDetails(context, file)),
+      onPressed: () => unawaited(
+        showFileDetails(
+          context,
+          file,
+          ref: ref,
+          showActions: showActions,
+          onFileLeft: onFileLeft,
+        ),
+      ),
     );
   }
 }

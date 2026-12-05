@@ -63,6 +63,7 @@ class FileMenuItem {
 /// [FileMenuItem.id]s the viewers pick by name.
 abstract final class FileMenuIds {
   static const sendLinked = 'e1.sendLinked';
+  static const sendTo = 'n12.sendTo';
   static const openWith = 'b4.openWith';
   static const rename = 'b4.rename';
   static const duplicate = 'b4.duplicate';
@@ -135,7 +136,7 @@ List<FileMenuItem> fileMenuItems(Ref ref) => List.unmodifiable(
       order: 90,
       label: (c) => c.l10n.fileMenuDetails,
       icon: Icons.info_outline,
-      onSelected: (context, ref, f) => showFileDetails(context, f),
+      onSelected: (context, ref, f) => showFileDetails(context, f, ref: ref),
     ),
   ]..sort((a, b) => a.order.compareTo(b.order)),
 );

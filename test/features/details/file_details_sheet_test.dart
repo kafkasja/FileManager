@@ -7,11 +7,15 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kfm/core/files/file_ref.dart';
 import 'package:kfm/features/browse/domain/browse_source_chip.dart';
 import 'package:kfm/features/browse/ui/browse_controller.dart';
+import 'package:kfm/features/browse/ui/widgets/file_actions_menu.dart';
 import 'package:kfm/features/details/data/file_details_repository.dart';
 import 'package:kfm/features/details/domain/known_files.dart';
 import 'package:kfm/features/details/domain/path_app.dart';
 import 'package:kfm/features/details/ui/file_details_sheet.dart';
 import 'package:kfm/features/details/ui/selection_summary_sheet.dart';
+import 'package:kfm/features/swipe/ui/file_viewer.dart';
+import 'package:kfm/features/swipe/ui/swipe_card.dart';
+import 'package:kfm/features/tags/data/tag_providers.dart';
 
 import '../../core/files/fake_file_source.dart';
 import '../../helpers/pump_app.dart';
@@ -185,6 +189,7 @@ void main() {
     await _pump(tester, FakeDetailsPlatform()..row = {'exists': false});
     await _open(tester, fileAt(_sticker));
     expect(find.text('This file no longer exists'), findsOneWidget);
+    expect(find.byKey(const ValueKey('details-action-more')), findsNothing);
     final button = tester.widget<TextButton>(
       find.ancestor(
         of: find.text('Open folder'),
@@ -259,6 +264,68 @@ void main() {
     expect(inSummary('Images: 3'), findsOneWidget);
     expect(inSummary('Oldest'), findsOneWidget);
     expect(inSummary('Newest'), findsOneWidget);
+  });
+
+  testWidgets('Swipe viewer ⓘ shows quick actions and More menu without '
+      'leaving Swipe mode', (tester) async {
+    final files = FakeFileSource()
+      ..addFile(
+        '$_root/DCIM/Camera/shot1.jpg',
+        modifiedAt: DateTime.utc(2025),
+      )
+      ..addFile(
+        '$_root/DCIM/Camera/shot2.jpg',
+        modifiedAt: DateTime.utc(2025, 1, 2),
+      );
+    final app = await _pump(tester, FakeDetailsPlatform(), files: files);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+
+    // Open fullscreen viewer from Swipe mode and tap ⓘ.
+    await tester.tap(find.byType(SwipeCard));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+    expect(find.byType(FileViewer), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Details'));
+    await tester.pumpAndSettle();
+    expect(find.byType(FileDetailsView), findsOneWidget);
+
+    // Primary quick actions are visible right at the top.
+    expect(
+      find.byKey(const ValueKey('details-action-${FileMenuIds.share}')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('details-action-${FileMenuIds.sendTo}')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('details-action-${FileMenuIds.moveTo}')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('details-action-${FileMenuIds.delete}')),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey('details-action-more')), findsOneWidget);
+
+    // More reveals the rest of the file actions (without repeating Details).
+    await tester.tap(find.byKey(const ValueKey('details-action-more')));
+    await tester.pumpAndSettle();
+    expect(find.text('Rename'), findsOneWidget);
+    expect(find.text('Copy to…'), findsOneWidget);
+    expect(find.text('Open with'), findsOneWidget);
+    expect(find.text('Add to favorites'), findsOneWidget);
+    expect(find.text('Tags…'), findsOneWidget);
+
+    // Running an action from More applies cleanly while staying on Swipe viewer.
+    await tester.tap(find.text('Add to favorites'));
+    await tester.pumpAndSettle();
+    expect(find.byType(FileDetailsView), findsNothing);
+    expect(find.byType(FileViewer), findsOneWidget);
+    final favs = await app.container.read(favoriteIdsProvider.future);
+    expect(favs, contains('path:$_root/DCIM/Camera/shot2.jpg'));
   });
 
   test('selection summary totals', () {

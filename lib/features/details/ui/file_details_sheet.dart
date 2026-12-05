@@ -19,6 +19,8 @@ import 'package:kfm/core/utils/format.dart';
 import 'package:kfm/desktop/browse/desktop_browse_controller.dart';
 import 'package:kfm/features/browse/domain/browse_source_chip.dart';
 import 'package:kfm/features/browse/ui/browse_controller.dart';
+import 'package:kfm/features/browse/ui/viewer_action_bar.dart';
+import 'package:kfm/features/browse/ui/widgets/file_actions_menu.dart';
 import 'package:kfm/features/details/data/file_details_repository.dart';
 import 'package:kfm/features/details/domain/file_details.dart';
 import 'package:kfm/features/details/domain/known_files.dart';
@@ -30,29 +32,64 @@ import 'package:kfm/l10n/generated/app_localizations.dart';
 /// Opens the details sheet for [file] (TASK-B10): ⋮ menu, viewer ⓘ and
 /// the selection bar. Over everything (root navigator), so it also works
 /// from the fullscreen viewer.
-Future<void> showFileDetails(BuildContext context, FileRef file) =>
-    showModalBottomSheet<void>(
-      context: context,
-      useRootNavigator: true,
-      isScrollControlled: true,
-      useSafeArea: true,
-      showDragHandle: true,
-      builder: (_) => DraggableScrollableSheet(
-        expand: false,
-        initialChildSize: 0.7,
-        minChildSize: 0.3,
-        builder: (context, scroll) =>
-            FileDetailsView(file: file, scrollController: scroll),
+///
+/// When [showActions] is true (default) and [file] is local and still exists,
+/// a compact quick-action row (Share, Send, Move, Delete, More) sits at the
+/// top of the sheet so actions work directly from Swipe mode without leaving
+/// to Browse. Pass [ref] so the chosen action runs after the sheet closes on
+/// the caller's live context; [onFileLeft] fires when a leaving action
+/// (Delete / Move) removes the file.
+Future<void> showFileDetails(
+  BuildContext context,
+  FileRef file, {
+  WidgetRef? ref,
+  bool showActions = true,
+  ValueChanged<FileRef>? onFileLeft,
+}) async {
+  final picked = await showModalBottomSheet<FileMenuItem>(
+    context: context,
+    useRootNavigator: true,
+    isScrollControlled: true,
+    useSafeArea: true,
+    showDragHandle: true,
+    builder: (_) => DraggableScrollableSheet(
+      expand: false,
+      initialChildSize: 0.7,
+      minChildSize: 0.3,
+      builder: (sheetContext, scroll) => FileDetailsView(
+        file: file,
+        scrollController: scroll,
+        showActions: showActions,
+        onSelectAction: ref == null
+            ? null
+            : (item) =>
+                  Navigator.of(sheetContext, rootNavigator: true).pop(item),
       ),
-    );
+    ),
+  );
+  if (picked == null || ref == null || !context.mounted) return;
+  final result = await picked.onSelected(context, ref, file);
+  if (picked.leaves && result == true) onFileLeft?.call(file);
+}
 
 /// The sheet's content. The FileRef's own fields show at once; the rest
 /// (MediaStore, EXIF, owner app) loads under a small spinner.
 class FileDetailsView extends ConsumerWidget {
-  const new({required this.file, this.scrollController, super.key});
+  const new({
+    required this.file,
+    this.scrollController,
+    this.showActions = true,
+    this.onSelectAction,
+    super.key,
+  });
 
   final FileRef file;
   final ScrollController? scrollController;
+  final bool showActions;
+
+  /// Called with the chosen action when the sheet should close before running
+  /// it; null runs the action directly from this sheet's context.
+  final ValueChanged<FileMenuItem>? onSelectAction;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -69,6 +106,11 @@ class FileDetailsView extends ConsumerWidget {
         padding: EdgeInsetsDirectional.fromSTEB(0, 0, 0, spacing * 3),
         children: [
           _Header(file: file),
+          if (showActions && !gone && file.origin != FileOrigin.remote)
+            _DetailsActionBar(
+              file: file,
+              onSelectAction: onSelectAction,
+            ),
           if (async.isLoading)
             Padding(
               padding: EdgeInsetsDirectional.all(spacing),
@@ -123,6 +165,149 @@ class FileDetailsView extends ConsumerWidget {
       ok = false;
     }
     if (!ok) messenger?.showSnackBar(SnackBar(content: Text(failed)));
+  }
+}
+
+/// Compact quick-action row at the top of [FileDetailsView]: up to 4 primary
+/// actions (Share, Send, Move, Delete on phone; Send, Open with, Move, Delete
+/// on desktop) plus a More button that opens every remaining [FileMenuItem]
+/// cleanly without cluttering the details sheet.
+class _DetailsActionBar extends ConsumerWidget {
+  const new({required this.file, this.onSelectAction});
+
+  final FileRef file;
+  final ValueChanged<FileMenuItem>? onSelectAction;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final desktop = ref.watch(formFactorProvider).isDesktop;
+    final items = [
+      for (final item in ref.watch(fileMenuItemsProvider))
+        if (item.id != FileMenuIds.details && item.isAvailable(file)) item,
+    ];
+    if (items.isEmpty) return const SizedBox.shrink();
+
+    final hasLinked = items.any((i) => i.id == FileMenuIds.sendLinked);
+    final sendId = hasLinked ? FileMenuIds.sendLinked : FileMenuIds.sendTo;
+    final primaryIds = desktop
+        ? [sendId, FileMenuIds.openWith, FileMenuIds.moveTo, FileMenuIds.delete]
+        : [FileMenuIds.share, sendId, FileMenuIds.moveTo, FileMenuIds.delete];
+
+    final primary = [
+      for (final id in primaryIds) ...items.where((i) => i.id == id),
+    ];
+    final more = [
+      for (final item in items)
+        if (!primary.contains(item)) item,
+    ];
+
+    String label(FileMenuItem item) =>
+        item.labelFor?.call(context, file) ?? item.label(context);
+
+    void trigger(FileMenuItem item) {
+      if (onSelectAction case final callback?) {
+        callback(item);
+      } else {
+        unawaited(item.onSelected(context, ref, file));
+      }
+    }
+
+    final spacing = context.tokens.spacing;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Padding(
+          padding: EdgeInsetsDirectional.fromSTEB(
+            spacing * 1.5,
+            spacing / 2,
+            spacing * 1.5,
+            spacing * 1.5,
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 6,
+            children: [
+              for (final item in primary)
+                Expanded(
+                  child: _DetailsActionTile(
+                    key: ValueKey('details-action-${item.id}'),
+                    icon: item.icon,
+                    label: label(item),
+                    onPressed: () => trigger(item),
+                  ),
+                ),
+              if (more.isNotEmpty)
+                Expanded(
+                  child: _DetailsActionTile(
+                    key: const ValueKey('details-action-more'),
+                    icon: Icons.more_horiz,
+                    label: context.l10n.viewerMore,
+                    onPressed: () => unawaited(() async {
+                      final picked = await showViewerMoreSheet<FileMenuItem>(
+                        context,
+                        [for (final m in more) (m, label(m), m.icon)],
+                      );
+                      if (picked != null && context.mounted) trigger(picked);
+                    }()),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        const Divider(height: 1),
+      ],
+    );
+  }
+}
+
+class _DetailsActionTile extends StatelessWidget {
+  const new({
+    required this.icon,
+    required this.label,
+    required this.onPressed,
+    super.key,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final text = Theme.of(context).textTheme.labelSmall;
+    return Material(
+      color: scheme.surfaceContainerHighest,
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        onTap: onPressed,
+        borderRadius: BorderRadius.circular(12),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 58),
+          child: Padding(
+            padding: const EdgeInsetsDirectional.symmetric(
+              horizontal: 4,
+              vertical: 8,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(icon, size: 20, color: scheme.onSurface),
+                const SizedBox(height: 4),
+                Text(
+                  label,
+                  maxLines: 2,
+                  textAlign: TextAlign.center,
+                  overflow: TextOverflow.ellipsis,
+                  style: text?.copyWith(color: scheme.onSurface),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }
 

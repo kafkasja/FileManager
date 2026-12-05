@@ -66,7 +66,7 @@ final SelectionAction detailsSelectionAction = SelectionAction(
     final files = await ref.read(mediaIndexDaoProvider).byIds(ids);
     if (!context.mounted || files.isEmpty) return;
     if (files.length == 1) {
-      await showFileDetails(context, files.single);
+      await showFileDetails(context, files.single, ref: ref);
     } else {
       await showSelectionSummary(
         context,

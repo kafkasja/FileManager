@@ -1002,6 +1002,24 @@ class SwipeDeckController extends _$SwipeDeckController {
     // The left count follows the index (`_onIndexChanged`).
   }
 
+  /// Removes [fileId] from the deck's upcoming queue (e.g. after the user
+  /// deleted or moved it from the details sheet while viewing it).
+  void removeFromUpcoming(String fileId) {
+    final deck = state.value;
+    if (deck == null || !deck.upcoming.any((f) => f.id == fileId)) return;
+    final upcoming = [
+      for (final f in deck.upcoming)
+        if (f.id != fileId) f,
+    ];
+    state = AsyncData(
+      deck.copyWith(
+        upcoming: upcoming,
+        remaining: deck.remaining > 0 ? deck.remaining - 1 : 0,
+      ),
+    );
+    if (upcoming.length < refillBelow && deck.hasMore) unawaited(_refill());
+  }
+
   /// Picks up layout changes (SE3 reset, P1 Customize swipes); applies from
   /// the next swipe.
   Future<void> reloadSession() async {
