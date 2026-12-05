@@ -222,11 +222,12 @@ class _FileViewerState extends ConsumerState<FileViewer> {
           }
         },
         // Video: tap = play / pause (the pill's icon mutes); images: tap
-        // toggles the info bar.
+        // toggles the info bar. Videos skip double-tap zoom so single-tap
+        // play/pause fires immediately.
         onTap: file.kind == FileKind.video
             ? () => ref.read(videoPausedProvider.notifier).toggle(file.id)
             : () => setState(() => _chrome = !_chrome),
-        onDoubleTapDown: _toggleZoom,
+        onDoubleTapDown: file.kind == FileKind.video ? null : _toggleZoom,
         onPinchUpdate: (d) {
           _pinchBase ??= _scale;
           _setZoom(_pinchBase! * d.scale, d.localFocalPoint);
@@ -693,7 +694,14 @@ class _ViewerPageState extends ConsumerState<_ViewerPage> {
     }
     final image = Hero(
       tag: fileHeroTag(file),
-      child: _ViewerImage(file: file, videoActive: _playing, paged: true),
+      child: _ViewerImage(
+        file: file,
+        videoActive: _playing,
+        paged: true,
+        onVideoActivate: () {
+          if (mounted && !_playing) setState(() => _playing = true);
+        },
+      ),
     );
     if (file.kind == FileKind.video) {
       return GestureDetector(
@@ -815,6 +823,7 @@ class _ViewerImage extends ConsumerWidget {
     required this.file,
     this.videoActive = true,
     this.paged = false,
+    this.onVideoActivate,
     super.key,
   });
 
@@ -826,11 +835,20 @@ class _ViewerImage extends ConsumerWidget {
   /// B7: say why an image can't be shown (HEIC before Android 9).
   final bool paged;
 
+  /// Called if the user presses Play in the fullscreen video bar before
+  /// tapping the center ▶ overlay.
+  final VoidCallback? onVideoActivate;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     if (file.kind == FileKind.video) {
       // Same pooled player as the card: playback continues (S5).
-      return VideoSurface(file: file, active: videoActive, fullscreen: true);
+      return VideoSurface(
+        file: file,
+        active: videoActive,
+        fullscreen: true,
+        onActivate: onVideoActivate,
+      );
     }
     if (file.kind != FileKind.image) {
       return Thumbnail(

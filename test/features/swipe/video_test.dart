@@ -1,10 +1,12 @@
-import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kfm/core/files/file_ref.dart';
+import 'package:kfm/features/browse/ui/widgets/file_tile.dart';
 import 'package:kfm/features/swipe/ui/file_viewer.dart';
 import 'package:kfm/features/swipe/ui/swipe_card.dart';
 import 'package:kfm/features/swipe/ui/swipe_deck_controller.dart';
 import 'package:kfm/features/swipe/ui/video_controller_pool.dart';
+import 'package:kfm/features/swipe/ui/video_surface.dart';
 
 import '../../core/files/fake_file_source.dart';
 import '../../helpers/pump_app.dart';
@@ -79,6 +81,7 @@ void main() {
   Future<(TestApp, FakeVideoFactory)> pumpVideos(
     WidgetTester tester, {
     Set<String> failing = const {},
+    Duration duration = const Duration(seconds: 10),
   }) async {
     final files = FakeFileSource();
     for (var i = 0; i < 3; i++) {
@@ -88,7 +91,8 @@ void main() {
         mimeType: 'video/mp4',
       );
     }
-    final videos = FakeVideoFactory()..failing.addAll(failing);
+    final videos = FakeVideoFactory(duration: duration)
+      ..failing.addAll(failing);
     final app = await pumpApp(tester, files: files, videos: videos);
     await tester.pump(const Duration(seconds: 1));
     await tester.pumpAndSettle();
@@ -159,5 +163,127 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text("Can't play this video"), findsNothing);
     expect(app.files.files, hasLength(3));
+  });
+
+  test('seekStepTarget clamps within [0, total]', () {
+    const total = Duration(seconds: 45);
+    expect(
+      seekStepTarget(const Duration(seconds: 4), -kVideoSeekStep, total),
+      Duration.zero,
+    );
+    expect(
+      seekStepTarget(const Duration(seconds: 20), -kVideoSeekStep, total),
+      const Duration(seconds: 10),
+    );
+    expect(
+      seekStepTarget(const Duration(seconds: 20), kVideoSeekStep, total),
+      const Duration(seconds: 30),
+    );
+    expect(
+      seekStepTarget(const Duration(seconds: 40), kVideoSeekStep, total),
+      total,
+    );
+  });
+
+  testWidgets('fullscreen viewer: ±10s skip, slider scrub and play/pause work '
+      'without swiping the video', (tester) async {
+    final (app, videos) = await pumpVideos(
+      tester,
+      duration: const Duration(seconds: 60),
+    );
+    final current = videos.created.firstWhere((h) => h.file.name == 'v2.mp4');
+    await tester.tap(find.byTooltip('Open fullscreen'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('phone-video-bar')), findsOneWidget);
+
+    // Rapid +10s taps accumulate (+10s then +20s), then -10s steps back to 10s.
+    await tester.tap(find.byKey(const ValueKey('video-seek-forward')));
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('video-seek-forward')));
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('video-seek-back')));
+    await tester.pump();
+    expect(
+      current.calls.where((c) => c.startsWith('seek ')),
+      ['seek 10000', 'seek 20000', 'seek 10000'],
+    );
+
+    // Dragging the slider seeks without swiping the underlying deck card.
+    final slider = find.byKey(const ValueKey('video-slider'));
+    await tester.drag(slider, const Offset(120, 0));
+    await tester.pumpAndSettle();
+    expect(
+      app.container.read(swipeDeckControllerProvider).value?.current?.name,
+      'v2.mp4',
+      reason: 'scrubbing never swipes the card',
+    );
+    expect(
+      current.calls.where((c) => c.startsWith('seek ')).length,
+      greaterThan(3),
+    );
+
+    // Play/pause button toggles paused state.
+    await tester.tap(find.byKey(const ValueKey('video-play-pause')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('video-paused')), findsOneWidget);
+  });
+
+  testWidgets('swipe card scrub bar: tap seeks without swiping the card', (
+    tester,
+  ) async {
+    final (app, videos) = await pumpVideos(
+      tester,
+      duration: const Duration(seconds: 60),
+    );
+    final current = videos.created.firstWhere((h) => h.file.name == 'v2.mp4');
+    final bar = find.byKey(const ValueKey('video-scrub-bar')).last;
+    final rect = tester.getRect(bar);
+    await tester.tapAt(Offset(rect.left + rect.width * 0.5, rect.center.dy));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+    expect(
+      current.calls.where((c) => c.startsWith('seek ')),
+      isNotEmpty,
+    );
+    expect(
+      app.container.read(swipeDeckControllerProvider).value?.current?.name,
+      'v2.mp4',
+    );
+  });
+
+  testWidgets('Browse paged video preview: controls sit clear of the action '
+      'bar and Play / +10s work', (tester) async {
+    final files = FakeFileSource()
+      ..addFile(
+        '/s/DCIM/Camera/clip.mp4',
+        modifiedAt: DateTime.utc(2025, 1, 1, 0, 1),
+        mimeType: 'video/mp4',
+      );
+    final videos = FakeVideoFactory(duration: const Duration(seconds: 60));
+    await pumpApp(tester, files: files, videos: videos);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Browse'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(FileGridTile).first);
+    await tester.pumpAndSettle();
+    expect(find.byType(PagedFileViewer), findsOneWidget);
+
+    // Control bar sits strictly above ViewerActionBar.
+    final barRect = tester.getRect(find.byKey(const ValueKey('phone-video-bar')));
+    final actionBarRect = tester.getRect(
+      find.byKey(const ValueKey('viewer-action-bar')),
+    );
+    expect(barRect.bottom, lessThanOrEqualTo(actionBarRect.top));
+
+    // Pressing Play in the bar activates playback and hides the center ▶.
+    await tester.tap(find.byKey(const ValueKey('video-play-pause')));
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.play_circle_fill), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('video-seek-forward')));
+    await tester.pump();
+    expect(videos.created.single.calls, contains('seek 10000'));
   });
 }

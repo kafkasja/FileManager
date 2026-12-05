@@ -1722,6 +1722,8 @@
   "videoPause": "Duraklat",
   "videoSoundOn": "Sesi aç",
   "videoSoundOff": "Sesi kapat",
+  "videoSeekBack": "10 saniye geri",
+  "videoSeekForward": "10 saniye ileri",
   "desktopDragItems": "{count, plural, =1{1 öğe} other{{count} öğe}}",
   "opTreeMoved": "{folders, plural, =0{Taşındı} =1{1 klasör taşındı} other{{folders} klasör taşındı}} ({files, plural, =1{1 dosya} other{{files} dosya}})",
   "opTreeCopied": "{folders, plural, =0{Kopyalandı} =1{1 klasör kopyalandı} other{{folders} klasör kopyalandı}} ({files, plural, =1{1 dosya} other{{files} dosya}})",

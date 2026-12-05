@@ -6,10 +6,15 @@ import 'package:video_player/video_player.dart';
 
 /// Player stand-in: records calls, can fail to initialise.
 class FakeVideoHandle implements VideoHandle {
-  new(this.file, {this.fail = false});
+  new(
+    this.file, {
+    this.fail = false,
+    this.duration = const Duration(seconds: 10),
+  });
 
   final FileRef file;
   final bool fail;
+  final Duration duration;
   final List<String> calls = [];
   final ValueNotifier<VideoPlayerValue> _state = ValueNotifier(
     const VideoPlayerValue.uninitialized(),
@@ -22,10 +27,10 @@ class FakeVideoHandle implements VideoHandle {
   Future<void> initialize() async {
     calls.add('initialize');
     if (fail) throw StateError('codec not supported');
-    _state.value = const VideoPlayerValue(
-      duration: Duration(seconds: 10),
+    _state.value = VideoPlayerValue(
+      duration: duration,
       isInitialized: true,
-      size: Size(1920, 1080),
+      size: const Size(1920, 1080),
     );
   }
 
@@ -56,11 +61,18 @@ class FakeVideoHandle implements VideoHandle {
 
 /// Creates fakes and remembers them.
 class FakeVideoFactory {
+  new({this.duration = const Duration(seconds: 10)});
+
+  final Duration duration;
   final List<FakeVideoHandle> created = [];
   final Set<String> failing = {};
 
   VideoHandle call(FileRef f) {
-    final h = FakeVideoHandle(f, fail: failing.contains(f.id));
+    final h = FakeVideoHandle(
+      f,
+      fail: failing.contains(f.id),
+      duration: duration,
+    );
     created.add(h);
     return h;
   }

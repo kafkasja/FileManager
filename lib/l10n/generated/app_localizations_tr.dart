@@ -7376,6 +7376,12 @@ class AppLocalizationsTr extends AppLocalizations {
   String get videoSoundOff => 'Sesi kapat';
 
   @override
+  String get videoSeekBack => '10 saniye geri';
+
+  @override
+  String get videoSeekForward => '10 saniye ileri';
+
+  @override
   String desktopDragItems(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,

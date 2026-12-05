@@ -7432,6 +7432,12 @@ class AppLocalizationsNl extends AppLocalizations {
   String get videoSoundOff => 'Geluid uit';
 
   @override
+  String get videoSeekBack => '10 seconden terug';
+
+  @override
+  String get videoSeekForward => '10 seconden vooruit';
+
+  @override
   String desktopDragItems(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,

@@ -10437,6 +10437,18 @@ abstract class AppLocalizations {
   /// **'Turn sound off'**
   String get videoSoundOff;
 
+  /// Video player bar: skip backward 10 seconds button tooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'Back 10 seconds'**
+  String get videoSeekBack;
+
+  /// Video player bar: skip forward 10 seconds button tooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'Forward 10 seconds'**
+  String get videoSeekForward;
+
   /// PL3: drag label when folders are dragged (files and folders together).
   ///
   /// In en, this message translates to:

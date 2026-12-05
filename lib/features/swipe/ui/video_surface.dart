@@ -22,6 +22,7 @@ class VideoSurface extends ConsumerStatefulWidget {
     required this.active,
     this.fullscreen = false,
     this.desktopControls = false,
+    this.onActivate,
     super.key,
   });
 
@@ -36,9 +37,13 @@ class VideoSurface extends ConsumerStatefulWidget {
   /// Only the current card plays; others are prepared but paused.
   final bool active;
 
-  /// In a fullscreen viewer the sound/duration pill sits bottom-start, clear
-  /// of the status bar and the ✕ (B7, seen on the S22).
+  /// In a fullscreen viewer the controls sit clear of the status bar, system
+  /// navigation bar, and bottom action row (B7, seen on the S22).
   final bool fullscreen;
+
+  /// Called when the user presses Play on a prepared-but-inactive fullscreen
+  /// video (e.g. `PagedFileViewer` before the first ▶ tap).
+  final VoidCallback? onActivate;
 
   @override
   ConsumerState<VideoSurface> createState() => _VideoSurfaceState();
@@ -62,8 +67,16 @@ class _VideoSurfaceState extends ConsumerState<VideoSurface> {
 
   bool get _shouldPlay => widget.active && (_visible ?? true) && !_pausedByUser;
 
-  void _togglePlay() =>
-      ref.read(videoPausedProvider.notifier).toggle(widget.file.id);
+  void _togglePlay() {
+    if (!widget.active && widget.onActivate != null) {
+      if (_pausedByUser) {
+        ref.read(videoPausedProvider.notifier).toggle(widget.file.id);
+      }
+      widget.onActivate!();
+      return;
+    }
+    ref.read(videoPausedProvider.notifier).toggle(widget.file.id);
+  }
 
   @override
   void didChangeDependencies() {
@@ -236,15 +249,73 @@ class _VideoSurfaceState extends ConsumerState<VideoSurface> {
                 ),
               ),
             ),
+        ] else if (widget.fullscreen) ...[
+          if (handle != null && paused && widget.active)
+            Center(
+              child: IgnorePointer(
+                child: Semantics(
+                  label: context.l10n.videoPause,
+                  child: Container(
+                    key: const ValueKey('video-paused'),
+                    padding: const EdgeInsetsDirectional.all(12),
+                    decoration: const BoxDecoration(
+                      color: Colors.black54,
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(
+                      Icons.pause,
+                      size: 40,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          if (handle != null)
+            PositionedDirectional(
+              start: 12,
+              end: 12,
+              // Clear of the system navigation bar, ViewerActionBar (via
+              // Scaffold extendBody padding), and bottom action buttons.
+              bottom:
+                  MediaQuery.paddingOf(context).bottom + kVideoPillAboveActions,
+              child: _PhoneFullscreenVideoBar(
+                handle: handle,
+                fallbackDurationMs: widget.file.durationMs ?? 0,
+                isPlaying: widget.active && !paused,
+                onTogglePlay: _togglePlay,
+              ),
+            )
+          else
+            PositionedDirectional(
+              start: 16,
+              bottom:
+                  MediaQuery.paddingOf(context).bottom + kVideoPillAboveActions,
+              child: Semantics(
+                button: true,
+                label: muted
+                    ? context.l10n.videoSoundOn
+                    : context.l10n.videoSoundOff,
+                child: GestureDetector(
+                  key: const ValueKey('video-mute'),
+                  behavior: HitTestBehavior.opaque,
+                  onTap: ref.read(videoMutedProvider.notifier).toggle,
+                  child: Padding(
+                    padding: const EdgeInsetsDirectional.all(6),
+                    child: _Pill(
+                      icon: muted ? Icons.volume_off : Icons.volume_up,
+                      text: formatDuration(
+                        Duration(milliseconds: widget.file.durationMs ?? 0),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
         ] else ...[
           PositionedDirectional(
-            start: widget.fullscreen ? 16 : 8,
-            top: widget.fullscreen ? null : 8,
-            // Fullscreen viewers put their action row (ⓘ, Share, Delete…)
-            // at the bottom: the pill sits above it, never under it.
-            bottom: widget.fullscreen
-                ? MediaQuery.paddingOf(context).bottom + kVideoPillAboveActions
-                : null,
+            start: 8,
+            top: 8,
             // The speaker icon mutes / unmutes (sound is on by default);
             // a tap elsewhere on the video plays / pauses.
             child: Semantics(
@@ -315,9 +386,21 @@ class _VideoSurfaceState extends ConsumerState<VideoSurface> {
   }
 }
 
-/// Bottom offset of the phone video pill in fullscreen viewers: clear of
+/// Bottom offset of the phone video controls in fullscreen viewers: clear of
 /// their action row (16 padding + 48 buttons + 16 gap).
 const double kVideoPillAboveActions = 80;
+
+/// Step size for the skip-backward and skip-forward buttons.
+const Duration kVideoSeekStep = Duration(seconds: 10);
+
+/// Clamps [current] + [delta] within `[0, total]` (or `>= 0` if [total] is
+/// still zero).
+Duration seekStepTarget(Duration current, Duration delta, Duration total) {
+  final target = current + delta;
+  if (target <= Duration.zero) return Duration.zero;
+  if (total > Duration.zero && target >= total) return total;
+  return target;
+}
 
 /// What the phone video pill shows: the time left, counting down while it
 /// plays (the whole length before it starts). MediaStore sometimes reports
@@ -330,9 +413,221 @@ Duration videoTimeLeft(VideoPlayerValue value, {required int fallbackMs}) {
   return left.isNegative ? Duration.zero : left;
 }
 
-/// PL3 Quick look's video bar: play/pause, position, a slider (click or
-/// drag to seek; seeks are throttled to one per 80 ms while dragging),
-/// duration and sound.
+/// Fullscreen phone video control bar: tappable & draggable seek slider with
+/// current/total timestamps, -10s / Play-Pause / +10s transport controls, and
+/// mute toggle. Sits clear of system bars and bottom viewer actions and
+/// absorbs drags so scrubbing never swipes the card or turns the page.
+class _PhoneFullscreenVideoBar extends ConsumerStatefulWidget {
+  const new({
+    required this.handle,
+    required this.fallbackDurationMs,
+    required this.isPlaying,
+    required this.onTogglePlay,
+  });
+
+  final VideoHandle handle;
+  final int fallbackDurationMs;
+  final bool isPlaying;
+  final VoidCallback onTogglePlay;
+
+  @override
+  ConsumerState<_PhoneFullscreenVideoBar> createState() =>
+      _PhoneFullscreenVideoBarState();
+}
+
+class _PhoneFullscreenVideoBarState
+    extends ConsumerState<_PhoneFullscreenVideoBar> {
+  static const _throttle = Duration(milliseconds: 80);
+  static const _pendingWindow = Duration(milliseconds: 600);
+  DateTime _lastSeek = DateTime.fromMillisecondsSinceEpoch(0);
+  double? _dragFraction;
+  bool _wasPlaying = false;
+  Duration? _pendingSeek;
+  DateTime _pendingSeekAt = DateTime.fromMillisecondsSinceEpoch(0);
+
+  void _seekFraction(double f, Duration total, {bool force = false}) {
+    final now = DateTime.now();
+    if (!force && now.difference(_lastSeek) < _throttle) return;
+    _lastSeek = now;
+    final target = total * f.clamp(0.0, 1.0);
+    _pendingSeek = target;
+    _pendingSeekAt = now;
+    widget.handle.seekTo(target).ignore();
+  }
+
+  void _step(Duration delta, VideoPlayerValue value, Duration total) {
+    final now = DateTime.now();
+    final base =
+        _pendingSeek != null && now.difference(_pendingSeekAt) < _pendingWindow
+        ? _pendingSeek!
+        : value.position;
+    final target = seekStepTarget(base, delta, total);
+    setState(() {
+      _pendingSeek = target;
+      _pendingSeekAt = now;
+    });
+    widget.handle.seekTo(target).ignore();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final muted = ref.watch(videoMutedProvider);
+    const white = Colors.white;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () {},
+      onHorizontalDragStart: (_) {},
+      onVerticalDragStart: (_) {},
+      child: Material(
+        key: const ValueKey('phone-video-bar'),
+        color: Colors.black.withValues(alpha: 0.72),
+        borderRadius: BorderRadius.circular(16),
+        child: ValueListenableBuilder<VideoPlayerValue>(
+          valueListenable: widget.handle.state,
+          builder: (context, value, _) {
+            final total = value.duration > Duration.zero
+                ? value.duration
+                : Duration(milliseconds: widget.fallbackDurationMs);
+            final ms = total.inMilliseconds;
+            final now = DateTime.now();
+            final effectivePos =
+                _pendingSeek != null &&
+                    now.difference(_pendingSeekAt) < _pendingWindow
+                ? _pendingSeek!
+                : value.position;
+            final fraction =
+                (_dragFraction ??
+                        (ms == 0 ? 0.0 : effectivePos.inMilliseconds / ms))
+                    .clamp(0.0, 1.0);
+            final shownPos = _dragFraction == null
+                ? effectivePos
+                : total * _dragFraction!;
+            return Padding(
+              padding: const EdgeInsetsDirectional.fromSTEB(12, 6, 12, 4),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Row(
+                    children: [
+                      Flexible(
+                        flex: 0,
+                        child: Text(
+                          formatDuration(shownPos),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(color: white),
+                        ),
+                      ),
+                      Expanded(
+                        child: SliderTheme(
+                          data: SliderTheme.of(context).copyWith(
+                            activeTrackColor: white,
+                            inactiveTrackColor: Colors.white30,
+                            thumbColor: white,
+                            overlayColor: Colors.white24,
+                            trackHeight: 4,
+                            thumbShape: const RoundSliderThumbShape(
+                              enabledThumbRadius: 8,
+                            ),
+                            overlayShape: const RoundSliderOverlayShape(
+                              overlayRadius: 18,
+                            ),
+                          ),
+                          child: Slider(
+                            key: const ValueKey('video-slider'),
+                            value: fraction,
+                            onChangeStart: ms == 0
+                                ? null
+                                : (_) {
+                                    _wasPlaying = widget.isPlaying;
+                                    widget.handle.pause().ignore();
+                                  },
+                            onChanged: ms == 0
+                                ? null
+                                : (f) {
+                                    setState(() => _dragFraction = f);
+                                    _seekFraction(f, total);
+                                  },
+                            onChangeEnd: ms == 0
+                                ? null
+                                : (f) {
+                                    _seekFraction(f, total, force: true);
+                                    setState(() => _dragFraction = null);
+                                    if (_wasPlaying) {
+                                      widget.handle.play().ignore();
+                                    }
+                                  },
+                          ),
+                        ),
+                      ),
+                      Flexible(
+                        flex: 0,
+                        child: Text(
+                          formatDuration(total),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(color: white),
+                        ),
+                      ),
+                    ],
+                  ),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                    children: [
+                      IconButton(
+                        key: const ValueKey('video-seek-back'),
+                        tooltip: l10n.videoSeekBack,
+                        color: white,
+                        icon: const Icon(Icons.replay_10),
+                        onPressed: ms == 0
+                            ? null
+                            : () => _step(-kVideoSeekStep, value, total),
+                      ),
+                      IconButton(
+                        key: const ValueKey('video-play-pause'),
+                        tooltip: widget.isPlaying
+                            ? l10n.videoPause
+                            : l10n.videoPlay,
+                        color: white,
+                        iconSize: 28,
+                        icon: Icon(
+                          widget.isPlaying ? Icons.pause : Icons.play_arrow,
+                        ),
+                        onPressed: widget.onTogglePlay,
+                      ),
+                      IconButton(
+                        key: const ValueKey('video-seek-forward'),
+                        tooltip: l10n.videoSeekForward,
+                        color: white,
+                        icon: const Icon(Icons.forward_10),
+                        onPressed: ms == 0
+                            ? null
+                            : () => _step(kVideoSeekStep, value, total),
+                      ),
+                      IconButton(
+                        key: const ValueKey('video-mute'),
+                        tooltip: muted ? l10n.videoSoundOn : l10n.videoSoundOff,
+                        color: white,
+                        icon: Icon(muted ? Icons.volume_off : Icons.volume_up),
+                        onPressed: () =>
+                            ref.read(videoMutedProvider.notifier).toggle(),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
+/// PL3 Quick look's video bar: play/pause, -10s / +10s, position, a slider
+/// (click or drag to seek; seeks are throttled to one per 80 ms while
+/// dragging), duration and sound.
 class DesktopVideoBar extends ConsumerStatefulWidget {
   const new({required this.handle, this.onTogglePlay, super.key});
 
@@ -348,15 +643,35 @@ class DesktopVideoBar extends ConsumerStatefulWidget {
 
 class _DesktopVideoBarState extends ConsumerState<DesktopVideoBar> {
   static const _throttle = Duration(milliseconds: 80);
+  static const _pendingWindow = Duration(milliseconds: 600);
   DateTime _lastSeek = DateTime.fromMillisecondsSinceEpoch(0);
   double? _dragFraction;
   bool _wasPlaying = false;
+  Duration? _pendingSeek;
+  DateTime _pendingSeekAt = DateTime.fromMillisecondsSinceEpoch(0);
 
   void _seek(double f, Duration total, {bool force = false}) {
     final now = DateTime.now();
     if (!force && now.difference(_lastSeek) < _throttle) return;
     _lastSeek = now;
-    widget.handle.seekTo(total * f).ignore();
+    final target = total * f.clamp(0.0, 1.0);
+    _pendingSeek = target;
+    _pendingSeekAt = now;
+    widget.handle.seekTo(target).ignore();
+  }
+
+  void _step(Duration delta, VideoPlayerValue value, Duration total) {
+    final now = DateTime.now();
+    final base =
+        _pendingSeek != null && now.difference(_pendingSeekAt) < _pendingWindow
+        ? _pendingSeek!
+        : value.position;
+    final target = seekStepTarget(base, delta, total);
+    setState(() {
+      _pendingSeek = target;
+      _pendingSeekAt = now;
+    });
+    widget.handle.seekTo(target).ignore();
   }
 
   @override
@@ -369,12 +684,18 @@ class _DesktopVideoBarState extends ConsumerState<DesktopVideoBar> {
       builder: (context, value, _) {
         final total = value.duration;
         final ms = total.inMilliseconds;
+        final now = DateTime.now();
+        final effectivePos =
+            _pendingSeek != null &&
+                now.difference(_pendingSeekAt) < _pendingWindow
+            ? _pendingSeek!
+            : value.position;
         final fraction =
             (_dragFraction ??
-                    (ms == 0 ? 0.0 : value.position.inMilliseconds / ms))
+                    (ms == 0 ? 0.0 : effectivePos.inMilliseconds / ms))
                 .clamp(0.0, 1.0);
         final position = _dragFraction == null
-            ? value.position
+            ? effectivePos
             : total * _dragFraction!;
         return Material(
           key: const ValueKey('desktop-video-bar'),
@@ -388,6 +709,15 @@ class _DesktopVideoBarState extends ConsumerState<DesktopVideoBar> {
             child: Row(
               children: [
                 IconButton(
+                  key: const ValueKey('desktop-video-seek-back'),
+                  tooltip: l10n.videoSeekBack,
+                  color: white,
+                  icon: const Icon(Icons.replay_10),
+                  onPressed: ms == 0
+                      ? null
+                      : () => _step(-kVideoSeekStep, value, total),
+                ),
+                IconButton(
                   key: const ValueKey('desktop-video-play'),
                   tooltip: value.isPlaying ? l10n.videoPause : l10n.videoPlay,
                   color: white,
@@ -399,6 +729,15 @@ class _DesktopVideoBarState extends ConsumerState<DesktopVideoBar> {
                                   ? widget.handle.pause()
                                   : widget.handle.play())
                               .ignore(),
+                ),
+                IconButton(
+                  key: const ValueKey('desktop-video-seek-forward'),
+                  tooltip: l10n.videoSeekForward,
+                  color: white,
+                  icon: const Icon(Icons.forward_10),
+                  onPressed: ms == 0
+                      ? null
+                      : () => _step(kVideoSeekStep, value, total),
                 ),
                 Text(
                   formatDuration(position),
@@ -450,8 +789,9 @@ class _DesktopVideoBarState extends ConsumerState<DesktopVideoBar> {
   }
 }
 
-/// Seek bar: horizontal drags seek (throttled to one call per 80 ms) and
-/// win over the card's swipe gesture; release resumes playback.
+/// Card seek bar: taps jump immediately and horizontal drags seek smoothly
+/// (throttled to one call per 80 ms); absorbs drags so scrubbing never swipes
+/// the card and preserves paused state on release.
 class _ScrubBar extends StatefulWidget {
   const new({required this.handle});
 
@@ -465,13 +805,24 @@ class _ScrubBarState extends State<_ScrubBar> {
   static const _throttle = Duration(milliseconds: 80);
   DateTime _lastSeek = DateTime.fromMillisecondsSinceEpoch(0);
   double? _dragFraction;
+  bool _wasPlaying = false;
 
-  void _seekTo(double fraction, Duration total) {
-    setState(() => _dragFraction = fraction.clamp(0, 1));
+  void _seekTo(double fraction, Duration total, {bool force = false}) {
+    final clamped = fraction.clamp(0.0, 1.0);
+    setState(() => _dragFraction = clamped);
     final now = DateTime.now();
-    if (now.difference(_lastSeek) < _throttle) return;
+    if (!force && now.difference(_lastSeek) < _throttle) return;
     _lastSeek = now;
-    widget.handle.seekTo(total * _dragFraction!).ignore();
+    widget.handle.seekTo(total * clamped).ignore();
+  }
+
+  void _finishDrag(Duration total) {
+    final f = _dragFraction;
+    if (f != null && total > Duration.zero) {
+      widget.handle.seekTo(total * f).ignore();
+    }
+    setState(() => _dragFraction = null);
+    if (_wasPlaying) widget.handle.play().ignore();
   }
 
   @override
@@ -481,47 +832,107 @@ class _ScrubBarState extends State<_ScrubBar> {
       builder: (context, value, _) {
         final total = value.duration;
         final fraction =
-            _dragFraction ??
-            (total.inMilliseconds == 0
-                ? 0.0
-                : value.position.inMilliseconds / total.inMilliseconds);
+            (_dragFraction ??
+                    (total.inMilliseconds == 0
+                        ? 0.0
+                        : value.position.inMilliseconds / total.inMilliseconds))
+                .clamp(0.0, 1.0);
+        final dragging = _dragFraction != null;
         return LayoutBuilder(
-          builder: (context, constraints) => GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onHorizontalDragStart: (_) => widget.handle.pause().ignore(),
-            onHorizontalDragUpdate: (d) =>
-                _seekTo(d.localPosition.dx / constraints.maxWidth, total),
-            onHorizontalDragEnd: (_) {
-              final f = _dragFraction;
-              if (f != null) widget.handle.seekTo(total * f).ignore();
-              setState(() => _dragFraction = null);
-              widget.handle.play().ignore();
-            },
-            child: SizedBox(
-              height: 40,
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  // Shrinks to the 40 px bar at big text sizes (overflowed
-                  // by 12 px at 2.0).
-                  if (_dragFraction != null)
-                    Flexible(
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: _Pill(
-                          text: formatDuration(total * _dragFraction!),
+          builder: (context, constraints) {
+            final width = constraints.maxWidth;
+            final thumbRadius = dragging ? 8.0 : 6.0;
+            final trackWidth = (width - thumbRadius * 2).clamp(
+              0.0,
+              double.infinity,
+            );
+            final thumbLeft = trackWidth * fraction;
+            return GestureDetector(
+              key: const ValueKey('video-scrub-bar'),
+              behavior: HitTestBehavior.opaque,
+              onTapUp: (d) {
+                if (total <= Duration.zero || width <= 0) return;
+                final f = (d.localPosition.dx / width).clamp(0.0, 1.0);
+                widget.handle.seekTo(total * f).ignore();
+              },
+              onHorizontalDragStart: (d) {
+                if (total <= Duration.zero || width <= 0) return;
+                _wasPlaying = value.isPlaying;
+                widget.handle.pause().ignore();
+                _seekTo(d.localPosition.dx / width, total, force: true);
+              },
+              onHorizontalDragUpdate: (d) {
+                if (total <= Duration.zero || width <= 0) return;
+                _seekTo(d.localPosition.dx / width, total);
+              },
+              onHorizontalDragEnd: (_) => _finishDrag(total),
+              onHorizontalDragCancel: () => _finishDrag(total),
+              onVerticalDragStart: (_) {},
+              child: Container(
+                height: 44,
+                decoration: const BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [Colors.transparent, Colors.black54],
+                  ),
+                ),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    // Shrinks to the 44 px bar at big text sizes (overflowed
+                    // by 12 px at 2.0).
+                    if (dragging)
+                      Flexible(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: _Pill(
+                            text: formatDuration(total * _dragFraction!),
+                          ),
                         ),
                       ),
+                    SizedBox(
+                      height: 18,
+                      child: Stack(
+                        alignment: Alignment.centerLeft,
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 6),
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(2),
+                              child: LinearProgressIndicator(
+                                value: fraction,
+                                minHeight: 4,
+                                color: Colors.white,
+                                backgroundColor: Colors.white30,
+                              ),
+                            ),
+                          ),
+                          Positioned(
+                            left: thumbLeft,
+                            child: Container(
+                              width: thumbRadius * 2,
+                              height: thumbRadius * 2,
+                              decoration: const BoxDecoration(
+                                color: Colors.white,
+                                shape: BoxShape.circle,
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: Colors.black45,
+                                    blurRadius: 3,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                  LinearProgressIndicator(
-                    value: fraction.clamp(0.0, 1.0),
-                    minHeight: 4,
-                    backgroundColor: Colors.white24,
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
-          ),
+            );
+          },
         );
       },
     );
